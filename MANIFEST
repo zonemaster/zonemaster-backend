@@ -1,6 +1,7 @@
 Changes
 CONTRIBUTING.md
 docs/Architecture.md
+docs/formal-test-states.md
 docs/files-description.md
 inc/Module/Install.pm
 inc/Module/Install/Base.pm

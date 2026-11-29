@@ -722,7 +722,7 @@ sub batch_exists_in_db {
 
     my $dbh = $self->dbh;
 
-    my $id_field = ( $batch_id =~ /^B-/ ) ? 'hash_batch_id' : 'id';
+    my $id_field = ( $batchid =~ /^B-/ ) ? 'hash_batch_id' : 'id';
     my $query = qq[ SELECT id FROM batch_jobs WHERE $id_field = ? ];
     my ( $id ) = $dbh->selectrow_array( $query, undef, $batchid );
 

@@ -1044,27 +1044,10 @@ subtest 'Everything but NoWarnings' => sub {
             my $config = Zonemaster::Backend::Config->parse( $text );
             is $config->RPCAPI_enable_add_api_user,  0, 'default: RPCAPI.enable_add_api_user';
             is $config->RPCAPI_enable_add_batch_job, 1, 'default: RPCAPI.enable_add_batch_job';
-            is $config->RPCAPI_enable_user_create,   0, 'default: RPCAPI.enable_user_create';
             is $config->RPCAPI_enable_batch_create,  1, 'default: RPCAPI.enable_batch_create';
         };
 
         subtest 'specifying stable and experimental parameters is forbidden' => sub {
-            throws_ok {
-                my $text = q{
-                    [DB]
-                    engine = SQLite
-
-                    [SQLITE]
-                    database_file = /var/db/zonemaster.sqlite
-
-                    [RPCAPI]
-                    enable_user_create = no
-                    enable_add_api_user = yes
-                };
-                Zonemaster::Backend::Config->parse( $text );
-            }
-            qr/Error:.+RPCAPI\.enable_add_api_user.+RPCAPI\.enable_user_create/, 'die: RPCAPI stable and experimental alias (add_api_user/user_create)';
-
             throws_ok {
                 my $text = q{
                     [DB]
@@ -1091,11 +1074,9 @@ subtest 'Everything but NoWarnings' => sub {
                 database_file = /var/db/zonemaster.sqlite
 
                 [RPCAPI]
-                enable_user_create = no
                 enable_batch_create = no
             };
             my $config = Zonemaster::Backend::Config->parse( $text );
-            is $config->RPCAPI_enable_user_create,   0, 'set: RPCAPI.enable_user_create';
             is $config->RPCAPI_enable_batch_create,  0, 'set: RPCAPI.enable_batch_create';
             is $config->RPCAPI_enable_add_api_user,  0, 'aliased: RPCAPI.enable_add_api_user';
             is $config->RPCAPI_enable_add_batch_job, 0, 'aliased: RPCAPI.enable_add_batch_job';

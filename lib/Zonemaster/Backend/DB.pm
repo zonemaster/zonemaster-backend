@@ -301,7 +301,7 @@ sub create_new_test {
                     params,
                     domain,
                     undelegated
-                ) VALUES (?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?)
             ],
             undef,
             $hash_id,

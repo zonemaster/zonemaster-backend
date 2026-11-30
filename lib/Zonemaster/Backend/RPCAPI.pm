@@ -171,7 +171,7 @@ sub conf_max_anonymous_batch_size {
     my %result;
 
     eval {
-        $result{value} = $self->{config}->RPCAPI_max_anonymous_batch_size;
+        $result{value} = int( $self->{config}->RPCAPI_max_anonymous_batch_size );
     };
 
     if ( $@ ) {

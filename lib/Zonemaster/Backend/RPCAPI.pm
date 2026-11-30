@@ -168,15 +168,16 @@ Handles the RPCAPI with the same name. Returns a non-negative integer.
 sub conf_max_anonymous_batch_size {
     my ( $self ) = @_;
 
-    my $size;
+    my %result;
+
     eval {
-        $size = $self->{config}->RPCAPI_max_anonymous_batch_size;
+        $result{value} = $self->{config}->RPCAPI_max_anonymous_batch_size;
     };
 
     if ( $@ ) {
         handle_exception( $@ );
     }
-    return $size;
+    return \%result;
 }
 
 

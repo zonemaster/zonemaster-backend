@@ -179,7 +179,7 @@ sub create_schema {
                 username varchar(50) NOT NULL,
                 created_at TIMESTAMP NOT NULL,
 
-                 UNIQUE (hash_batch_id)
+                UNIQUE (hash_batch_id)
             )
         '
     ) or die Zonemaster::Backend::Error::Internal->new( reason => "PostgreSQL error, could not create 'batch_jobs' table", data => $dbh->errstr() );
@@ -328,7 +328,7 @@ sub add_batch_job {
     }
     else {
         die Zonemaster::Backend::Error::PermissionDenied->new( message => 'User not authorized to use batch mode',
-                                                               data => { username => $params->{username}}
+                                                               data => { username => $params->{username} }
             );
     }
 
@@ -346,7 +346,7 @@ sub batch_create {
     if ( $params->{batch_api_key} ) {
         unless ( $self->valid_batch_api_key( $params->{batch_api_key}, $confapikeys ) ) {
             die Zonemaster::Backend::Error::PermissionDenied->new(
-                message => 'Invalid Batch API key to create batch. See ini file for valid key.'
+                message => 'Invalid Batch API key to create batch.'
                 );
         }
     } else { # Verify size of batch

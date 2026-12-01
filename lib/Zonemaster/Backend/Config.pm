@@ -727,8 +727,7 @@ sub METRICS_statsd_port                                 { return $_[0]->{_METRIC
 sub RPCAPI_enable_batch_create                          { return $_[0]->{_RPCAPI_enable_batch_create}; }
 sub RPCAPI_enable_add_api_user                          { return $_[0]->{_RPCAPI_enable_add_api_user}; }  # Deprecated to be removed in v2027.1
 sub RPCAPI_enable_add_batch_job                         { return $_[0]->{_RPCAPI_enable_add_batch_job}; } # Deprecated to be removed in v2027.1
-# sub RPCAPI_batch_api_key                                { return @{$_[0]->{_RPCAPI_batch_api_key} }; }
-sub RPCAPI_batch_api_key                                { return $_[0]->{_RPCAPI_batch_api_key}; } # Returns a hash ref
+sub RPCAPI_batch_api_key                                { return $_[0]->{_RPCAPI_batch_api_key}; }
 sub RPCAPI_max_anonymous_batch_size                     { return $_[0]->{_RPCAPI_max_anonymous_batch_size}; }
 
 # Compile time generation of setters for the properties documented above

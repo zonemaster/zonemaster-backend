@@ -105,7 +105,7 @@ sub create_schema {
             'CREATE INDEX test_results__batch_id_progress ON test_results (batch_id, progress)'
         );
     }
-    if ( not exists($indexes->{test_results__batch_id_progress}) ) {
+    if ( not exists($indexes->{test_results__hash_batch_id_progress}) ) {
         $dbh->do(
             'CREATE INDEX test_results__hash_batch_id_progress ON test_results (hash_batch_id, progress)'
         );
@@ -334,7 +334,7 @@ sub add_batch_job {
         $dbh->do( "CREATE INDEX test_results__hash_id ON test_results (hash_id, created_at)" );
         $dbh->do( "CREATE INDEX test_results__fingerprint ON test_results (fingerprint)" );
         $dbh->do( "CREATE INDEX test_results__batch_id_progress ON test_results (batch_id, progress)" );
-        $dbh->do( "CREATE INDEX test_results__hash_batch_id_progress ON test_results (batch_id, progress)" );
+        $dbh->do( "CREATE INDEX test_results__hash_batch_id_progress ON test_results (hash_batch_id, progress)" );
         $dbh->do( "CREATE INDEX test_results__progress ON test_results (progress)" );
         $dbh->do( "CREATE INDEX test_results__domain_undelegated ON test_results (domain, undelegated)" );
 
@@ -354,7 +354,6 @@ sub batch_create {
     my ($batch_id, $hash_batch_id);
 
     my $dbh = $self->dbh;
-    my $ok2create = 0;
 
     if ( $params->{batch_api_key} ) {
         unless ( $self->valid_batch_api_key( $params->{batch_api_key}, $confapikeys ) ) {

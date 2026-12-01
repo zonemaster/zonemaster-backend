@@ -747,7 +747,7 @@ $json_schemas{batch_create} = {
             items           => $zm_validator->domain_name,
             minItems        => 1
         },
-        job_params => {
+        test_params => {
             type                 => 'object',
             additionalProperties => 0,
             properties           => {
@@ -764,7 +764,6 @@ $json_schemas{batch_create} = {
                 profile        => $zm_validator->profile_name,
                 client_id      => $zm_validator->client_id->compile,
                 client_version => $zm_validator->client_version->compile,
-                config         => joi->string->compile,
                 priority       => $zm_validator->priority->compile,
                 queue          => $zm_validator->queue->compile,
             }

@@ -333,7 +333,6 @@ sub batch_create {
     my ($batch_id, $hash_batch_id);
 
     my $dbh = $self->dbh;
-    my $ok2create = 0;
 
     if ( $params->{batch_api_key} ) {
         unless ( $self->valid_batch_api_key( $params->{batch_api_key}, $confapikeys ) ) {

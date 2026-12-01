@@ -358,7 +358,7 @@ sub batch_create {
 
     if ( $params->{batch_api_key} ) {
         unless ( $self->valid_batch_api_key( $params->{batch_api_key}, $confapikeys ) ) {
-            die Zonemaster::Backend::Error::PermissionDenied->new( message => 'Invalid Batch API key to create batch. See ini file for valid key.' );
+            die Zonemaster::Backend::Error::PermissionDenied->new( message => 'Invalid Batch API key to create batch.' );
         }
     } else { # Verify size of batch
         my $size = scalar( @{$params->{domains}} );
@@ -400,7 +400,7 @@ sub batch_create {
 
         my $fingerprint = $self->generate_fingerprint( $test_params );
         my $encoded_params = $self->encode_params( $test_params );
-        my $undelegated = $self->undelegated ( $test_params );
+        my $undelegated = $self->undelegated( $test_params );
 
         my $hash_id = substr(md5_hex(time().rand()), 0, 16);
         $sth->execute(

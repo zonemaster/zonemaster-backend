@@ -789,7 +789,7 @@ sub batch_create {
     my $results;
     eval {
 
-        if ( $params->{batch_api_key} ) {
+        if ( defined $params->{batch_api_key} ) {
             die Zonemaster::Backend::Error::PermissionDenied->new(
                 message => 'Invalid batch_api_key for batch_create',
                 data    => {
@@ -800,6 +800,7 @@ sub batch_create {
 
         } else {
             my $size = scalar( @{$params->{domains}} );
+
             die Zonemaster::Backend::Error::PermissionDenied->new(
                 message => "Too many domains in batch_create in anonymous mode",
                 data    => {
@@ -807,14 +808,15 @@ sub batch_create {
                     path    => "/domains"
                 }
                 ) unless $size <= $maxsize;
-        }
-    eval {
-       if ( !defined $params->{batch_api_key} and %{ $params->{test_params} // {} } ) {
+
             die Zonemaster::Backend::Error::PermissionDenied->new(
                 message => 'Key test_params not allowed for batch_create in anonymous mode',
-                data    => { path => '/test_params', message => 'Not permitted in anonymous mode' },
-            );
+                data    => {
+                    path => '/test_params',
+                    message => 'Not permitted in anonymous mode' },
+                ) if %{ $params->{test_params} // {} };
         }
+
         $params->{test_params}{profile}  //= "default";
         $params->{test_params}{priority} //= 5;
         $params->{test_params}{queue}    //= 0;
@@ -824,7 +826,9 @@ sub batch_create {
         $params->{test_params}{ipv6} //= $profile->get( "net.ipv6" );
 
         $results = $self->{db}->batch_create( $params );
+
     };
+
     if ( $@ ) {
         handle_exception( $@ );
     }

@@ -116,8 +116,9 @@ subtest 'RPCAPI add_batch_job' => sub {
         my ( $count ) = $dbh->selectrow_array( q[ SELECT count(*) FROM batch_jobs ] );
         is( $count, 1, 'one row in table' );
 
-        my ( $id, $username, $created_at ) = $dbh->selectrow_array( q[ SELECT * FROM batch_jobs ]);
+        my ( $id, $hash_batch_id, $username, $created_at ) = $dbh->selectrow_array( q[ SELECT * FROM batch_jobs ]);
         is( $id, 1, 'first batch id is 1' );
+        like($hash_batch_id, qr/^B-[a-z0-9]{16}$/, 'correct Hash Batch ID');
         is( $username, $user->{username}, 'correct batch user' );
         ok( $created_at, 'defined creation time' );
         check_tolerance( $created_at, 'creation time in tolerance zone' );

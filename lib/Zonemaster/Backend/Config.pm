@@ -222,7 +222,7 @@ sub parse {
     $obj->_set_RPCAPI_enable_batch_create( 'yes' );
     $obj->_set_RPCAPI_enable_add_api_user( 'no' );     # Deprecated to be removed with v2027.1
     $obj->_set_RPCAPI_enable_add_batch_job( 'yes' );   # Deprecated to be removed with v2027.1
-    $obj->_set_RPCAPI_batch_api_key();
+    $obj->_set_RPCAPI_batch_api_key( [] );
     $obj->_set_RPCAPI_max_anonymous_batch_size( 5 );
     $obj->_set_locales( 'en_US' );
     $obj->_add_public_profile( 'default', undef );

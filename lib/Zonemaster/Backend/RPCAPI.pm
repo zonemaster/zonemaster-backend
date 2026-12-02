@@ -167,11 +167,17 @@ Handles the RPCAPI with the same name. Returns a non-negative integer.
 
 sub conf_max_anonymous_batch_size {
     my ( $self ) = @_;
-
     my %result;
 
     eval {
-        $result{value} = int( $self->{config}->RPCAPI_max_anonymous_batch_size );
+        my $config = $self->{config};
+
+        if ( $config->RPCAPI_enable_batch_create and $config->RPCAPI_enable_add_batch_job ) {
+            $result{value} = int( $config->RPCAPI_max_anonymous_batch_size );
+        }
+        else {
+            $result{value} = 0;
+        }
     };
 
     if ( $@ ) {
@@ -802,7 +808,13 @@ sub batch_create {
                 }
                 ) unless $size <= $maxsize;
         }
-
+    eval {
+       if ( !defined $params->{batch_api_key} and %{ $params->{test_params} // {} } ) {
+            die Zonemaster::Backend::Error::PermissionDenied->new(
+                message => 'Key test_params not allowed for batch_create in anonymous mode',
+                data    => { path => '/test_params', message => 'Not permitted in anonymous mode' },
+            );
+        }
         $params->{test_params}{profile}  //= "default";
         $params->{test_params}{priority} //= 5;
         $params->{test_params}{queue}    //= 0;

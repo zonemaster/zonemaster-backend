@@ -245,7 +245,7 @@ sub parse {
         push @warnings, "Use of RPCAPI.enable_add_batch_job is deprecated. Remove it and use RPCAPI.enable_batch_create instead.";
     }
     if ( defined( my $value = $ini->val( 'RPCAPI', 'enable_add_api_user' ) ) ) {
-        if ( $value eq "no" or $value eq "false" ) {
+        if ( $value =~ /^(?:no|false)$/i ) {
             push @warnings, "Use of RPCAPI.enable_add_api_user is deprecated. Default value is no/false. Remove it.";
         } else {
             push @warnings, "Use of RPCAPI.enable_add_api_user is deprecated. Use RPCAPI.batch_api_key instead.";

@@ -735,12 +735,15 @@ Handles the RPCAPI with the same name. Returns a Hash batch ID.
 
 =cut
 
+
 $json_schemas{batch_create} = {
     type                 => 'object',
     additionalProperties => 0,
     required             => [ 'domains' ],
     properties           => {
-        batch_api_key => $zm_validator->batch_api_key->compile,
+        batch_api_key => {
+            type         => "string",
+        },
         domains  => {
             type            => "array",
             additionalItems => 0,
@@ -779,6 +782,27 @@ sub batch_create {
 
     my $results;
     eval {
+
+        if ( $params->{batch_api_key} ) {
+            die Zonemaster::Backend::Error::PermissionDenied->new(
+                message => 'Invalid batch_api_key for batch_create',
+                data    => {
+                    message => "Invalid batch API key",
+                    path    => "/batch_api_key"
+                }
+                ) unless scalar grep { $_ eq $params->{batch_api_key} } @$confapikeys;
+
+        } else {
+            my $size = scalar( @{$params->{domains}} );
+            die Zonemaster::Backend::Error::PermissionDenied->new(
+                message => "Too many domains in batch_create in anonymous mode",
+                data    => {
+                    message => "Too many items: $size.",
+                    path    => "/domains"
+                }
+                ) unless $size <= $maxsize;
+        }
+
         $params->{test_params}{profile}  //= "default";
         $params->{test_params}{priority} //= 5;
         $params->{test_params}{queue}    //= 0;
@@ -787,7 +811,7 @@ sub batch_create {
         $params->{test_params}{ipv4} //= $profile->get( "net.ipv4" );
         $params->{test_params}{ipv6} //= $profile->get( "net.ipv6" );
 
-        $results = $self->{db}->batch_create( $params, $confapikeys, $maxsize );
+        $results = $self->{db}->batch_create( $params );
     };
     if ( $@ ) {
         handle_exception( $@ );

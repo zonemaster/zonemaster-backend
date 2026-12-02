@@ -350,21 +350,13 @@ sub add_batch_job {
 
 
 sub batch_create {
-    my ( $self, $params, $confapikeys, $maxsize ) = @_;
+    my ( $self, $params ) = @_;
     my ($batch_id, $hash_batch_id);
 
-    my $dbh = $self->dbh;
+    # If we come here the provided Batch API key is valid or the batch size is small enough
+    # for anonymous mode.
 
-    if ( $params->{batch_api_key} ) {
-        unless ( $self->valid_batch_api_key( $params->{batch_api_key}, $confapikeys ) ) {
-            die Zonemaster::Backend::Error::PermissionDenied->new( message => 'Invalid Batch API key to create batch.' );
-        }
-    } else { # Verify size of batch
-        my $size = scalar( @{$params->{domains}} );
-        unless ( $self->valid_small_batch( $size, $maxsize ) ) {
-            die Zonemaster::Backend::Error::PermissionDenied->new( message => 'Too large batch to be created without valid Batch API key' );
-        }
-    }
+    my $dbh = $self->dbh;
 
     ($batch_id, $hash_batch_id) = $self->create_new_batch_job();
 

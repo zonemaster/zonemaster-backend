@@ -688,28 +688,6 @@ sub user_authorized {
     return $id;
 }
 
-=head2 valid_batch_api_key
-
-Validate the Batch API key from the API call against the configured
-list of Batch API keys.
-
-=cut
-sub valid_batch_api_key {
-    my ( $self, $batch_api_key, $confapikeys ) = @_;
-    return scalar grep { $_ eq $batch_api_key } @$confapikeys;
-}
-
-=head2 valid_small_batch
-
-Check if a anonymous batch is within the configured limits.
-
-=cut
-
-sub valid_small_batch {
-    my ( $self, $size, $maxsize ) = @_;
-    return ( $size <= $maxsize );
-}
-
 =head2 batch_exists_in_db
 
 Verify that given Batch ID or Hash Batch ID exists in the table. Support for

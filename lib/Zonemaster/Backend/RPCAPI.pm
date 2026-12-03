@@ -353,13 +353,21 @@ sub test_progress {
     return $result;
 }
 
-# {
-#     "state": state,          // in all states
-#     "created_at": timestamp, // in all states
-#     "started_at": timestamp, // only in states "running", "completed", "cancelled" and "crashed"
-#     "ended_at": timestamp,   // only in states "completed", "cancelled" and "crashed"
-#     "progress": int          // only in states "running", "completed", "cancelled" and "crashed"
-# }
+=head2 job_status
+
+Returns a hash reference containing the job status:
+
+    {
+        "state"      => state,      # Present in all states
+        "created_at" => timestamp,  # Present in all states
+        "started_at" => timestamp,  # Present in running and terminal states
+        "ended_at"   => timestamp,  # Present in terminal states only
+        "progress"   => int         # Present in running and terminal states
+    }
+
+Fields that do not apply to the current state are omitted.
+
+=cut
 
 $json_schemas{job_status} = joi->object->strict->props( job_id => $zm_validator->test_id->required );
 

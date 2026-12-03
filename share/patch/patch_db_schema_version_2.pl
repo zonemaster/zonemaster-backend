@@ -64,17 +64,15 @@ my $success = eval {
     1;
 };
 
-
 if ( !$success ) {
     my $error = $@;
     eval { $dbh->rollback };
     my $msg = "Migration failed: $error";
     if ( $engine eq 'MySQL' ) {
-        $msg .=
-            "Note: MySQL does not support transactional DDL, so the database may be left partially "
-          . "migrated (the changes above were not rolled back). Before re-running this script, "
-          . "manually undo any changes that were already applied, i.e.: "
-          . "ALTER TABLE test_results DROP CONSTRAINT test_results_state_check; "
+        $msg .= "Note: Neither MySQL nor MariaDB support transactional DDL, so the database may be "    #
+          . "left partially migrated (the changes above were not rolled back). Before re-running "      #
+          . "this script, manually undo any changes that were already applied, i.e.: "                  #
+          . "ALTER TABLE test_results DROP CONSTRAINT test_results_state_check; "                       #
           . "ALTER TABLE test_results DROP COLUMN state;\n";
     }
     die $msg;

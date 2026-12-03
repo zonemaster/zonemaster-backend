@@ -72,9 +72,25 @@ A positive integer. The database schema version that this module is compatible w
 
 Readonly our $REQUIRED_SCHEMA_VERSION => 2;
 
+our @EXPORT_OK = qw(
+  $TEST_WAITING
+  $TEST_RUNNING
+  $TEST_COMPLETED
+  $TEST_CANCELLED
+  $TEST_CRASHED
+);
+
+=head1 TEST LIFECYCLE
+
+A test is always in exactly one of the following states.
+The corresponding constants can be imported from this module.
+
+The underlying database model, including state invariants, is described in
+L<Test Lifecycle Database Model|https://github.com/zonemaster/zonemaster-backend/blob/master/docs/test-lifecycle-database-model.md>.
+
 =head2 $TEST_WAITING
 
-The test is waiting to be processed.
+The test is waiting to be claimed by a worker.
 
 =cut
 
@@ -82,7 +98,7 @@ Readonly our $TEST_WAITING => 'waiting';
 
 =head2 $TEST_RUNNING
 
-The test is currently being processed.
+The test has been claimed by a worker for processing.
 
 =cut
 
@@ -90,7 +106,7 @@ Readonly our $TEST_RUNNING => 'running';
 
 =head2 $TEST_COMPLETED
 
-The test was already processed.
+The test finished normally.
 
 =cut
 
@@ -98,7 +114,8 @@ Readonly our $TEST_COMPLETED => 'completed';
 
 =head2 $TEST_CANCELLED
 
-The test was cancelled.
+The test was terminated because it exceeded the configured maximum execution
+time.
 
 =cut
 
@@ -106,81 +123,37 @@ Readonly our $TEST_CANCELLED => 'cancelled';
 
 =head2 $TEST_CRASHED
 
-The test crashed.
+The worker processing the test terminated unexpectedly before the test finished.
 
 =cut
 
 Readonly our $TEST_CRASHED => 'crashed';
 
-our @EXPORT_OK = qw(
-    $TEST_WAITING
-    $TEST_RUNNING
-    $TEST_COMPLETED
-    $TEST_CANCELLED
-    $TEST_CRASHED
-);
+=head2 State transitions
 
+Tests are created in the C<$TEST_WAITING> state by C<create_new_test()>.
 
-=head1 TEST STATES
+L</claim_test> transitions a test from C<$TEST_WAITING> to C<$TEST_RUNNING>.
 
-Each test in the database is always in exactly one of five formal states. The
-state is stored in the C<state> column of the C<test_results> table and is
-enforced by a C<CHECK> constraint.
-
-The complete state model is documented in C<docs/formal-test-states.md>.
+L</set_test_completed> transitions a test from C<$TEST_RUNNING> to one of
+the following terminal states:
 
 =over 4
 
-=item B<waiting>
+=item * C<$TEST_COMPLETED>
 
-The test has been created but is waiting to be picked up for processing.
-This is the initial state set by C<create_new_test()>.
-In this state C<progress> is C<0> and C<started_at> is C<NULL>.
+=item * C<$TEST_CANCELLED>
 
-=item B<running>
-
-The test has been claimed by a worker and is currently being processed.
-This state is entered through C<claim_test()>.
-In this state C<progress> is in the range 1-99 inclusive and
-C<started_at> is set.
-
-=item B<completed>
-
-The test finished normally.
-This state is entered through C<set_test_completed()> or C<store_results()>.
-In this state C<progress> is C<100> and C<ended_at> is set.
-
-=item B<cancelled>
-
-The test was terminated because it exceeded the configured maximum execution
-time.
-This state is entered through C<process_unfinished_tests()>.
-In this state C<progress> is C<100> and C<ended_at> is set.
-The result entries include a C<BACKEND_TEST_AGENT:UNABLE_TO_FINISH_TEST>
-message.
-
-=item B<crashed>
-
-The test worker crashed while processing the test.
-This state is entered through C<process_dead_test()>.
-In this state C<progress> is C<100> and C<ended_at> is set.
-The result entries include a C<BACKEND_TEST_AGENT:TEST_DIED> message.
+=item * C<$TEST_CRASHED>
 
 =back
 
-=head2 State transitions
+L</process_unfinished_tests> and L</process_dead_test> handle transitions
+to C<$TEST_CANCELLED> and C<$TEST_CRASHED>, respectively.
 
-The only legal state transitions are:
+No other state transitions are permitted.
 
-  waiting -> running
-  running -> completed
-  running -> cancelled
-  running -> crashed
-
-Any other state change is illegal and causes an error.
-
-=cut
-
+=head1 SUBROUTINES
 
 =head2 get_db_class
 
@@ -487,7 +460,7 @@ sub test_progress {
 
 Get the state of the test associated with C<$test_id>.
 
-Returns one of the state constants documented in L</TEST STATES>.
+Returns one of the state constants documented in L</TEST LIFECYCLE>.
 
 Dies when:
 
@@ -525,12 +498,14 @@ sub test_state {
     return $state;
 }
 
-=head2 set_test_completed( $test_id, [$state] )
+=head2 set_test_completed
 
 Transition a test from the C<running> state to a terminal state.
 
+    $db->set_test_completed( $test_id, [$state] );
+
 C<$state> is optional and defaults to C<completed>.
-It must be one of the terminal states documented in L</TEST STATES>
+It must be one of the terminal states documented in L</TEST LIFECYCLE>
 (C<completed>, C<cancelled> or C<crashed>).
 
 In the database the test is updated with C<progress> set to 100, the given
@@ -561,9 +536,7 @@ sub set_test_completed {
 
     $state //= $TEST_COMPLETED;
 
-    unless ( defined $state
-        && grep { $_ eq $state } ( $TEST_COMPLETED, $TEST_CANCELLED, $TEST_CRASHED ) )
-    {
+    unless ( grep { $_ eq $state } ( $TEST_COMPLETED, $TEST_CANCELLED, $TEST_CRASHED ) ) {
         die Zonemaster::Backend::Error::Internal->new( reason => 'invalid terminal state', );
     }
 
@@ -840,9 +813,11 @@ sub get_test_request {
     }
 }
 
-=head2 claim_test( $test_id )
+=head2 claim_test
 
 Claim a test for processing.
+
+    my $ok = $db->claim_test( $test_id );
 
 Transitions a test from the "waiting" state to the "running" state.
 
@@ -950,11 +925,15 @@ sub batch_status {
     return \%result;
 }
 
-=head2 process_unfinished_tests($queue_label, $test_run_timeout)
+=head2 process_unfinished_tests
 
-Append a new log entry C<BACKEND_TEST_AGENT:UNABLE_TO_FINISH_TEST> to all the
-tests started more that $test_run_timeout seconds in the queue $queue_label.
-Then store the results in database.
+Transition running tests in the specified queue that have exceeded
+C<$test_run_timeout> seconds of execution to C<$TEST_CANCELLED>.
+
+Append a C<BACKEND_TEST_AGENT:UNABLE_TO_FINISH_TEST> log entry to each affected
+test.
+
+    $db->process_unfinished_tests($queue_label, $test_run_timeout);
 
 =cut
 
@@ -1033,10 +1012,12 @@ sub force_end_test {
     $self->set_test_completed( $hash_id, $state );
 }
 
-=head2 process_dead_test($hash_id)
+=head2 process_dead_test
 
-Store a new log entry C<BACKEND_TEST_AGENT:TEST_DIED> in database for the test
-with $hash_id.
+Transition the specified test from C<$TEST_RUNNING> to C<$TEST_CRASHED> and
+append a C<BACKEND_TEST_AGENT:TEST_DIED> log entry.
+
+    $db->process_dead_test($hash_id);
 
 =cut
 

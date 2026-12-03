@@ -184,7 +184,7 @@ subtest 'RPCAPI batch_status' => sub {
         is( $res->{running_count},  1, 'running test is counted as running' );
         is( $res->{finished_count}, 0, 'running test is not counted as finished' );
 
-        $rpcapi->{db}->store_results( $test_id, '{}' );
+        $rpcapi->{db}->set_test_completed( $test_id );
         $res = $rpcapi->batch_status( { batch_id => $batch_id } );
         is( $res->{waiting_count},  0, 'completed test is not counted as waiting' );
         is( $res->{running_count},  0, 'completed test is not counted as running' );

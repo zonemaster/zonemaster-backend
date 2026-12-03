@@ -88,7 +88,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
             my @cases = (
                 {
                     old_state  => $TEST_WAITING,
-                    transition => [ 'store_results', '{}' ],
+                    transition => ['set_test_completed'],
                     throws     => qr/illegal transition/,
                 },
                 {
@@ -104,8 +104,8 @@ subtest 'Everything but Test::NoWarnings' => sub {
                 },
                 {
                     old_state  => $TEST_RUNNING,
-                    transition => [ 'store_results', '{}' ],
-                    returns    => undef,
+                    transition => ['set_test_completed'],
+                    returns    => '',
                     new_state  => $TEST_COMPLETED,
                 },
                 {
@@ -115,7 +115,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
                 },
                 {
                     old_state  => $TEST_COMPLETED,
-                    transition => [ 'store_results', '{}' ],
+                    transition => ['set_test_completed'],
                     throws     => qr/illegal transition/,
                 },
             );
@@ -184,7 +184,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
             is $db->test_progress( $testid1, 100 ), 99, "Setting progress to 100 should succeed, but actual clamped value is returned,";
             is $db->test_progress( $testid1 ),      99, "and it should persist at the clamped value.";
 
-            $db->store_results( $testid1, '{}' );
+            $db->set_test_completed( $testid1 );
 
             throws_ok { $db->test_progress( $testid1, 100 ) } qr/illegal update/, "Setting progress should throw an exception in 'completed' state.";
         };

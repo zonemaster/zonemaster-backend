@@ -13,7 +13,7 @@ use Encode;
 use Exporter qw( import );
 use JSON::PP;
 use Log::Any qw( $log );
-use POSIX qw( strftime );
+use POSIX    qw( strftime );
 use Readonly;
 use Try::Tiny;
 
@@ -113,11 +113,10 @@ The processing was cancelled because it took too long.
 Readonly our $TEST_COMPLETED => 'COMPLETED';
 
 our @EXPORT_OK = qw(
-    $TEST_WAITING
-    $TEST_RUNNING
-    $TEST_COMPLETED
+  $TEST_WAITING
+  $TEST_RUNNING
+  $TEST_COMPLETED
 );
-
 
 =head2 get_db_class
 
@@ -163,12 +162,7 @@ sub dbh {
 
     $attr = { %$attr, %{ $self->get_dbh_specific_attributes } };
 
-    my $dbh = DBI->connect(
-        $self->data_source_name,
-        $self->user,
-        $self->password,
-        $attr
-    );
+    my $dbh = DBI->connect( $self->data_source_name, $self->user, $self->password, $attr );
 
     $self->dbhandle( $dbh );
     $self->dbhandlepid( $$ );
@@ -239,26 +233,22 @@ sub assert_compatible_schema {
 sub add_api_user {
     my ( $self, $username, $api_key ) = @_;
 
-    die Zonemaster::Backend::Error::Internal->new( reason => "username or api_key not provided to the method add_api_user")
-        unless ( $username && $api_key );
+    die Zonemaster::Backend::Error::Internal->new( reason => "username or api_key not provided to the method add_api_user" )
+      unless ( $username && $api_key );
 
     my $dbh = $self->dbh;
     my $result;
 
     try {
-        $result = $dbh->do(
-            "INSERT INTO users (username, api_key) VALUES (?,?)",
-            undef,
-            $username,
-            $api_key,
-        );
-    } catch {
+        $result = $dbh->do( "INSERT INTO users (username, api_key) VALUES (?,?)", undef, $username, $api_key, );
+    }
+    catch {
         die Zonemaster::Backend::Error::Conflict->new( message => 'User already exists', data => { username => $username } )
-            if ( $self->is_duplicate );
+          if ( $self->is_duplicate );
     };
 
-    die Zonemaster::Backend::Error::Internal->new( reason => "add_api_user not successful")
-        unless ( $result );
+    die Zonemaster::Backend::Error::Internal->new( reason => "add_api_user not successful" )
+      unless ( $result );
 
     return $result;
 }
@@ -270,9 +260,9 @@ sub create_new_test {
 
     $test_params->{domain} = _normalize_domain( $domain );
 
-    my $fingerprint = $self->generate_fingerprint( $test_params );
+    my $fingerprint    = $self->generate_fingerprint( $test_params );
     my $encoded_params = $self->encode_params( $test_params );
-    my $undelegated = $self->undelegated ( $test_params );
+    my $undelegated    = $self->undelegated( $test_params );
 
     my $hash_id;
 
@@ -284,11 +274,12 @@ sub create_new_test {
     my $recent_hash_id = $self->recent_test_hash_id( $fingerprint, $threshold );
 
     if ( $recent_hash_id ) {
+
         # A recent entry exists, so return its id
         $hash_id = $recent_hash_id;
     }
     else {
-        $hash_id = substr(md5_hex($now.rand()), 0, 16);
+        $hash_id = substr( md5_hex( $now . rand() ), 0, 16 );
         $dbh->do(
             q[
                 INSERT INTO test_results (
@@ -381,9 +372,11 @@ sub test_progress {
     if ( defined $progress ) {
         if ( $progress < 0 || 100 < $progress ) {
             die Zonemaster::Backend::Error::Internal->new( reason => "progress out of range" );
-        } elsif ( $progress < 1 ) {
+        }
+        elsif ( $progress < 1 ) {
             $progress = 1;
-        } elsif ( 99 < $progress ) {
+        }
+        elsif ( 99 < $progress ) {
             $progress = 99;
         }
 
@@ -501,7 +494,7 @@ sub select_test_results {
     my $result = $hrefs->{$test_id};
 
     die Zonemaster::Backend::Error::ResourceNotFound->new( message => "Test not found", data => { test_id => $test_id } )
-        unless defined $result;
+      unless defined $result;
 
     $result->{created_at} = $self->to_iso8601( $result->{created_at} );
 
@@ -559,12 +552,12 @@ sub test_results {
     );
 
     eval {
-        $result->{params}  = decode_json( $result->{params} );
+        $result->{params} = decode_json( $result->{params} );
 
         @result_entries = map {
             {
                 %$_,
-                args => decode_json( $_->{args} ),
+                  args => decode_json( $_->{args} ),
             }
         } @result_entries;
 
@@ -572,7 +565,7 @@ sub test_results {
     };
 
     die Zonemaster::Backend::Error::JsonError->new( reason => "$@", data => { test_id => $test_id } )
-        if $@;
+      if $@;
 
     return $result;
 }
@@ -583,9 +576,10 @@ sub get_test_history {
     my $dbh = $self->dbh;
 
     my $undelegated = undef;
-    if ($p->{filter} eq "undelegated") {
+    if ( $p->{filter} eq "undelegated" ) {
         $undelegated = 1;
-    } elsif ($p->{filter} eq "delegated") {
+    }
+    elsif ( $p->{filter} eq "delegated" ) {
         $undelegated = 0;
     }
 
@@ -634,10 +628,10 @@ sub get_test_history {
         push(
             @results,
             {
-                id               => $h->{hash_id},
-                created_at       => $self->to_iso8601( $h->{created_at} ),
-                undelegated      => $h->{undelegated},
-                overall_result   => $overall_result,
+                id             => $h->{hash_id},
+                created_at     => $self->to_iso8601( $h->{created_at} ),
+                undelegated    => $h->{undelegated},
+                overall_result => $overall_result,
             }
         );
     }
@@ -649,11 +643,7 @@ sub create_new_batch_job {
     my ( $self, $username ) = @_;
 
     my $dbh = $self->dbh;
-    $dbh->do( q[ INSERT INTO batch_jobs (username, created_at) VALUES (?,?) ],
-        undef,
-        $username,
-        $self->format_time( time() ),
-    );
+    $dbh->do( q[ INSERT INTO batch_jobs (username, created_at) VALUES (?,?) ], undef, $username, $self->format_time( time() ), );
     my $new_batch_id = $dbh->last_insert_id( undef, undef, "batch_jobs", undef );
 
     return $new_batch_id;
@@ -663,12 +653,7 @@ sub user_authorized {
     my ( $self, $user, $api_key ) = @_;
 
     my $dbh = $self->dbh;
-    my ( $id ) = $dbh->selectrow_array(
-        "SELECT id FROM users WHERE username = ? AND api_key = ?",
-        undef,
-        $user,
-        $api_key
-    );
+    my ( $id ) = $dbh->selectrow_array( "SELECT id FROM users WHERE username = ? AND api_key = ?", undef, $user, $api_key );
 
     return $id;
 }
@@ -677,11 +662,7 @@ sub batch_exists_in_db {
     my ( $self, $batch_id ) = @_;
 
     my $dbh = $self->dbh;
-    my ( $id ) = $dbh->selectrow_array(
-        q[ SELECT id FROM batch_jobs WHERE id = ? ],
-        undef,
-        $batch_id
-    );
+    my ( $id ) = $dbh->selectrow_array( q[ SELECT id FROM batch_jobs WHERE id = ? ], undef, $batch_id );
 
     return $id;
 }
@@ -799,15 +780,13 @@ sub get_test_params {
     my ( $params_json ) = $dbh->selectrow_array( "SELECT params FROM test_results WHERE hash_id = ?", undef, $test_id );
 
     die Zonemaster::Backend::Error::ResourceNotFound->new( message => "Test not found", data => { test_id => $test_id } )
-        unless defined $params_json;
+      unless defined $params_json;
 
     my $result;
-    eval {
-        $result = decode_json( $params_json );
-    };
+    eval { $result = decode_json( $params_json ); };
 
     die Zonemaster::Backend::Error::JsonError->new( reason => "$@", data => { test_id => $test_id } )
-        if $@;
+      if $@;
 
     return $result;
 }
@@ -830,13 +809,13 @@ sub batch_status {
     my $batch_id = $test_params->{batch_id};
 
     die Zonemaster::Backend::Error::ResourceNotFound->new( message => "Unknown batch", data => { batch_id => $batch_id } )
-        unless defined $self->batch_exists_in_db( $batch_id );
+      unless defined $self->batch_exists_in_db( $batch_id );
 
     my $dbh = $self->dbh;
 
     my %result;
-    $result{waiting_count} = 0;
-    $result{running_count} = 0;
+    $result{waiting_count}  = 0;
+    $result{running_count}  = 0;
     $result{finished_count} = 0;
 
     my $query = "
@@ -850,21 +829,20 @@ sub batch_status {
     while ( my $h = $sth1->fetchrow_hashref ) {
         if ( $h->{progress} eq '0' ) {
             $result{waiting_count}++;
-            push(@{$result{waiting_tests}}, $h->{hash_id}) if $test_params->{list_waiting_tests};
+            push( @{ $result{waiting_tests} }, $h->{hash_id} ) if $test_params->{list_waiting_tests};
         }
         elsif ( $h->{progress} eq '100' ) {
             $result{finished_count}++;
-            push(@{$result{finished_tests}}, $h->{hash_id}) if $test_params->{list_finished_tests};
+            push( @{ $result{finished_tests} }, $h->{hash_id} ) if $test_params->{list_finished_tests};
         }
         else {
             $result{running_count}++;
-            push(@{$result{running_tests}}, $h->{hash_id}) if $test_params->{list_running_tests};
+            push( @{ $result{running_tests} }, $h->{hash_id} ) if $test_params->{list_running_tests};
         }
     }
 
     return \%result;
 }
-
 
 =head2 process_unfinished_tests($queue_label, $test_run_timeout)
 
@@ -893,7 +871,7 @@ sub process_unfinished_tests {
         }
     );
     while ( my $h = $sth1->fetchrow_hashref ) {
-        $self->force_end_test($h->{hash_id}, $msg);
+        $self->force_end_test( $h->{hash_id}, $msg );
     }
 }
 
@@ -965,10 +943,10 @@ sub process_dead_test {
             testcase  => "",
             tag       => "TEST_DIED",
             args      => {},
-            timestamp => $self->get_relative_start_time($hash_id)
+            timestamp => $self->get_relative_start_time( $hash_id )
         }
     );
-    $self->force_end_test($hash_id, $msg);
+    $self->force_end_test( $hash_id, $msg );
 }
 
 # Converts the domain to lowercase and if the domain is not the root ('.')
@@ -990,32 +968,24 @@ sub _project_params {
 
     my %projection = ();
 
-    $projection{domain}   = _normalize_domain( $$params{domain} // "" );
-    $projection{ipv4}     = $$params{ipv4};
-    $projection{ipv6}     = $$params{ipv6};
-    $projection{profile}  = lc( $$params{profile} // "default" );
+    $projection{domain}  = _normalize_domain( $$params{domain} // "" );
+    $projection{ipv4}    = $$params{ipv4};
+    $projection{ipv6}    = $$params{ipv6};
+    $projection{profile} = lc( $$params{profile} // "default" );
 
-    my $array_ds_info = $$params{ds_info} // [];
-    my @array_ds_info_sort = sort {
-        $a->{algorithm} cmp $b->{algorithm} or
-        $a->{digest}    cmp $b->{digest}    or
-        $a->{digtype}   <=> $b->{digtype}   or
-        $a->{keytag}    <=> $b->{keytag}
-    } @$array_ds_info;
+    my $array_ds_info      = $$params{ds_info} // [];
+    my @array_ds_info_sort = sort { $a->{algorithm} cmp $b->{algorithm} or $a->{digest} cmp $b->{digest} or $a->{digtype} <=> $b->{digtype} or $a->{keytag} <=> $b->{keytag} } @$array_ds_info;
 
     $projection{ds_info} = \@array_ds_info_sort;
 
     my $array_nameservers = $$params{nameservers} // [];
-    for my $nameserver (@$array_nameservers) {
+    for my $nameserver ( @$array_nameservers ) {
         if ( defined $$nameserver{ip} and $$nameserver{ip} eq "" ) {
             delete $$nameserver{ip};
         }
         $$nameserver{ns} = _normalize_domain( $$nameserver{ns} );
     }
-    my @array_nameservers_sort = sort {
-        $a->{ns} cmp $b->{ns} or
-        ( defined $a->{ip} and defined $b->{ip} and $a->{ip} cmp $b->{ip} )
-    } @$array_nameservers;
+    my @array_nameservers_sort = sort { $a->{ns} cmp $b->{ns} or ( defined $a->{ip} and defined $b->{ip} and $a->{ip} cmp $b->{ip} ) } @$array_nameservers;
 
     $projection{nameservers} = \@array_nameservers_sort;
 
@@ -1068,12 +1038,11 @@ sub generate_fingerprint {
     my ( $self, $params ) = @_;
 
     my $projected_params = $self->_project_params( $params );
-    my $encoded_params = $self->_params_to_json_str( $projected_params );
-    my $fingerprint = md5_hex( $encoded_params );
+    my $encoded_params   = $self->_params_to_json_str( $projected_params );
+    my $fingerprint      = md5_hex( $encoded_params );
 
     return $fingerprint;
 }
-
 
 =head2 undelegated
 
@@ -1113,22 +1082,14 @@ sub add_result_entries {
     my %levels = Zonemaster::Engine::Logger::Entry->levels();
 
     foreach my $e ( @entries ) {
-        my $r = [
-            $hash_id,
-            $levels{ $e->level },
-            $e->module,
-            $e->testcase,
-            $e->tag,
-            $e->timestamp,
-            $json->encode( $e->args // {} ),
-        ];
+        my $r = [ $hash_id, $levels{ $e->level }, $e->module, $e->testcase, $e->tag, $e->timestamp, $json->encode( $e->args // {} ), ];
 
         push @records, $r;
     }
-    my $query_values = join ", ", ("(?, ?, ?, ?, ?, ?, ?)") x @records;
-    my $query = "INSERT INTO result_entries (hash_id, level, module, testcase, tag, timestamp, args) VALUES $query_values";
-    my $sth = $self->dbh->prepare($query);
-    $sth = $sth->execute(map { @$_ } @records);
+    my $query_values = join ", ", ( "(?, ?, ?, ?, ?, ?, ?)" ) x @records;
+    my $query        = "INSERT INTO result_entries (hash_id, level, module, testcase, tag, timestamp, args) VALUES $query_values";
+    my $sth          = $self->dbh->prepare( $query );
+    $sth = $sth->execute( map { @$_ } @records );
 }
 
 no Moose::Role;

@@ -501,33 +501,6 @@ sub select_test_results {
     return $result;
 }
 
-# "$new_results" is JSON encoded
-sub store_results {
-    my ( $self, $test_id, $new_results ) = @_;
-
-    my $rows_affected = $self->dbh->do(
-        q[
-            UPDATE test_results
-            SET progress = 100,
-                ended_at = ?,
-                results = ?
-            WHERE hash_id = ?
-              AND 0 < progress
-              AND progress < 100
-        ],
-        undef,
-        $self->format_time( time() ),
-        $new_results,
-        $test_id,
-    );
-
-    if ( $rows_affected == 0 ) {
-        die Zonemaster::Backend::Error::Internal->new( reason => "job not found or illegal transition" );
-    }
-
-    return;
-}
-
 sub test_results {
     my ( $self, $test_id ) = @_;
 

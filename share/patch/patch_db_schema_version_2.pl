@@ -35,20 +35,15 @@ my $success = eval {
     $dbh->begin_work;
 
     if ( $engine eq 'MySQL' || $engine eq 'PostgreSQL' ) {
-        $dbh->do(
-            'ALTER TABLE test_results ADD COLUMN state VARCHAR(20) NOT NULL DEFAULT \'waiting\''
-        );
-        $dbh->do(
-            'ALTER TABLE test_results ADD CONSTRAINT test_results_state_check CHECK (state IN (\'waiting\', \'running\', \'completed\', \'cancelled\', \'crashed\'))'
-        );
+        $dbh->do( 'ALTER TABLE test_results ADD COLUMN state VARCHAR(20) NOT NULL DEFAULT \'waiting\'' );
+        $dbh->do( 'ALTER TABLE test_results ADD CONSTRAINT test_results_state_check CHECK (state IN (\'waiting\', \'running\', \'completed\', \'cancelled\', \'crashed\'))' );
     }
     elsif ( $engine eq 'SQLite' ) {
+
         # SQLite supports adding a column with a CHECK constraint via ALTER TABLE.
         # (On SQLite < 3.37 the CHECK is not validated against pre-existing rows,
         # which is harmless here: the DEFAULT fills them with 'waiting'.)
-        $dbh->do(
-            'ALTER TABLE test_results ADD COLUMN state VARCHAR(20) NOT NULL DEFAULT \'waiting\' CHECK (state IN (\'waiting\', \'running\', \'completed\', \'cancelled\', \'crashed\'))'
-        );
+        $dbh->do( 'ALTER TABLE test_results ADD COLUMN state VARCHAR(20) NOT NULL DEFAULT \'waiting\' CHECK (state IN (\'waiting\', \'running\', \'completed\', \'cancelled\', \'crashed\'))' );
     }
     else {
         die "Unsupported database engine: $engine";

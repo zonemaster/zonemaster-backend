@@ -561,11 +561,10 @@ sub set_test_completed {
 
     $state //= $TEST_COMPLETED;
 
-    unless (
-      defined $state
-      && grep { $_ eq $state } ( $TEST_COMPLETED, $TEST_CANCELLED, $TEST_CRASHED )
-    ) {
-      die Zonemaster::Backend::Error::Internal->new(reason => 'invalid terminal state',);
+    unless ( defined $state
+        && grep { $_ eq $state } ( $TEST_COMPLETED, $TEST_CANCELLED, $TEST_CRASHED ) )
+    {
+        die Zonemaster::Backend::Error::Internal->new( reason => 'invalid terminal state', );
     }
 
     my $current_state = $self->test_state( $test_id );
@@ -573,7 +572,6 @@ sub set_test_completed {
     if ( $current_state ne $TEST_RUNNING ) {
         die Zonemaster::Backend::Error::Internal->new( reason => 'illegal transition to terminal state (COMPLETED/CANCELLED/CRASHED)' );
     }
-
 
     my $rows_affected = $self->dbh->do(
         q[
@@ -941,7 +939,7 @@ sub batch_status {
         }
         elsif ( $h->{state} eq $TEST_RUNNING ) {
             $result{running_count}++;
-            push(@{$result{running_tests}}, $h->{hash_id}) if $test_params->{list_running_tests};
+            push( @{ $result{running_tests} }, $h->{hash_id} ) if $test_params->{list_running_tests};
         }
         else {
             $result{finished_count}++;
@@ -979,7 +977,7 @@ sub process_unfinished_tests {
         }
     );
     while ( my $h = $sth1->fetchrow_hashref ) {
-        $self->force_end_test($h->{hash_id}, $msg, $TEST_CANCELLED);
+        $self->force_end_test( $h->{hash_id}, $msg, $TEST_CANCELLED );
     }
 }
 
@@ -1054,7 +1052,7 @@ sub process_dead_test {
             timestamp => $self->get_relative_start_time( $hash_id )
         }
     );
-    $self->force_end_test($hash_id, $msg, $TEST_CRASHED);
+    $self->force_end_test( $hash_id, $msg, $TEST_CRASHED );
 }
 
 # Converts the domain to lowercase and if the domain is not the root ('.')

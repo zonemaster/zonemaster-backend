@@ -3,17 +3,18 @@ use warnings;
 use 5.14.2;
 
 use Data::Dumper;
-use File::Temp qw[tempdir];
-use POSIX qw( strftime );
+use File::Temp  qw[tempdir];
+use POSIX       qw( strftime );
 use Time::Local qw( timelocal_modern );
 use Test::Exception;
 use Test::More;    # see done_testing()
 use Test::Differences;
 
 my $t_path;
+
 BEGIN {
     use File::Spec::Functions qw( rel2abs );
-    use File::Basename qw( dirname );
+    use File::Basename        qw( dirname );
     $t_path = dirname( rel2abs( $0 ) );
 }
 use lib $t_path;
@@ -24,7 +25,7 @@ use Zonemaster::Backend::Config;
 my $db_backend = TestUtil::db_backend();
 
 my $tempdir = tempdir( CLEANUP => 1 );
-my $config = <<EOF;
+my $config  = <<EOF;
 [DB]
 engine = $db_backend
 
@@ -52,7 +53,7 @@ EOF
 
 my $user = {
     username => 'user',
-    api_key => 'key'
+    api_key  => 'key'
 };
 
 # define the default properties for the tests
@@ -80,7 +81,7 @@ sub to_timestamp {
     my ( $date ) = @_;
 
     my ( $year, $month, $day, $hour, $min, $sec ) = split( /[\s:-]+/, $date );
-    my $time = timelocal_modern( $sec, $min, $hour, $day, $month-1, $year );
+    my $time = timelocal_modern( $sec, $min, $hour, $day, $month - 1, $year );
     return $time;
 }
 
@@ -88,24 +89,24 @@ sub check_tolerance {
     my ( $ref_time, $msg ) = @_;
 
     my $current_time = strftime "%Y-%m-%d %H:%M:%S", gmtime( time() );
-    my $delta = abs( to_timestamp($current_time) - to_timestamp($ref_time) );
+    my $delta        = abs( to_timestamp( $current_time ) - to_timestamp( $ref_time ) );
 
-    my $tolerance = 60; # 1 minute is tolerable between ret_time and current_time
+    my $tolerance = 60;    # 1 minute is tolerable between ret_time and current_time
 
-    cmp_ok( $delta, '<=', $tolerance, $msg);
+    cmp_ok( $delta, '<=', $tolerance, $msg );
 }
 
 subtest 'RPCAPI add_batch_job' => sub {
     my $config = Zonemaster::Backend::Config->parse( $config );
     my $rpcapi = init_backend( $config );
-    my $dbh = $rpcapi->{db}->dbh;
+    my $dbh    = $rpcapi->{db}->dbh;
 
     my @domains = ( 'afnic.fr' );
 
     my $res = $rpcapi->add_batch_job(
         {
             %$user,
-            domains => \@domains,
+            domains     => \@domains,
             test_params => $params
         }
     );
@@ -116,8 +117,8 @@ subtest 'RPCAPI add_batch_job' => sub {
         my ( $count ) = $dbh->selectrow_array( q[ SELECT count(*) FROM batch_jobs ] );
         is( $count, 1, 'one row in table' );
 
-        my ( $id, $username, $created_at ) = $dbh->selectrow_array( q[ SELECT * FROM batch_jobs ]);
-        is( $id, 1, 'first batch id is 1' );
+        my ( $id, $username, $created_at ) = $dbh->selectrow_array( q[ SELECT * FROM batch_jobs ] );
+        is( $id,       1,                 'first batch id is 1' );
         is( $username, $user->{username}, 'correct batch user' );
         ok( $created_at, 'defined creation time' );
         check_tolerance( $created_at, 'creation time in tolerance zone' );
@@ -141,13 +142,13 @@ subtest 'RPCAPI add_batch_job' => sub {
             ]
         );
 
-        is( length($hash_id), 16, 'correct hash_id length' );
-        is( $domain, $domains[0], 'correct domain' );
-        is( $batch_id, 1, 'correct batch_id' );
+        is( length( $hash_id ), 16,          'correct hash_id length' );
+        is( $domain,            $domains[0], 'correct domain' );
+        is( $batch_id,          1,           'correct batch_id' );
         ok( $created_at, 'defined creation time' );
         check_tolerance( $created_at, 'creation time in tolerance zone' );
-        ok( ! defined $started_at, 'undefined start time' );
-        ok( ! defined $ended_at, 'undefined end time' );
+        ok( !defined $started_at, 'undefined start time' );
+        ok( !defined $ended_at,   'undefined end time' );
     };
 };
 
@@ -160,7 +161,7 @@ subtest 'RPCAPI batch_status' => sub {
         my $batch_id = $rpcapi->add_batch_job(
             {
                 %$user,
-                domains => \@domains,
+                domains     => \@domains,
                 test_params => $params
             }
         );
@@ -168,29 +169,25 @@ subtest 'RPCAPI batch_status' => sub {
         is( $batch_id, 1, 'correct batch job id returned' );
 
         my $res = $rpcapi->batch_status( { batch_id => $batch_id } );
-        is( $res->{waiting_count}, scalar @domains, 'correct number of runninng tests' );
-        is( $res->{running_count}, 0, 'correct number of finished tests' );
-        is( $res->{finished_count}, 0, 'correct number of finished tests' );
-        ok( !exists $res->{waiting_tests}, 'list of waiting tests expected to be absent' );
-        ok( !exists $res->{running_tests}, 'list of running tests expected to be absent' );
+        is( $res->{waiting_count},  scalar @domains, 'correct number of runninng tests' );
+        is( $res->{running_count},  0,               'correct number of finished tests' );
+        is( $res->{finished_count}, 0,               'correct number of finished tests' );
+        ok( !exists $res->{waiting_tests},  'list of waiting tests expected to be absent' );
+        ok( !exists $res->{running_tests},  'list of running tests expected to be absent' );
         ok( !exists $res->{finished_tests}, 'list of finished tests to be absent' );
 
-        my ( $test_id ) = $rpcapi->{db}->dbh->selectrow_array(
-            'SELECT hash_id FROM test_results WHERE batch_id = ?',
-            undef,
-            $batch_id,
-        );
+        my ( $test_id ) = $rpcapi->{db}->dbh->selectrow_array( 'SELECT hash_id FROM test_results WHERE batch_id = ?', undef, $batch_id, );
 
         ok( $rpcapi->{db}->claim_test( $test_id ), 'batch test enters running state' );
         $res = $rpcapi->batch_status( { batch_id => $batch_id } );
-        is( $res->{waiting_count}, 0, 'running test is not counted as waiting' );
-        is( $res->{running_count}, 1, 'running test is counted as running' );
+        is( $res->{waiting_count},  0, 'running test is not counted as waiting' );
+        is( $res->{running_count},  1, 'running test is counted as running' );
         is( $res->{finished_count}, 0, 'running test is not counted as finished' );
 
         $rpcapi->{db}->store_results( $test_id, '{}' );
         $res = $rpcapi->batch_status( { batch_id => $batch_id } );
-        is( $res->{waiting_count}, 0, 'completed test is not counted as waiting' );
-        is( $res->{running_count}, 0, 'completed test is not counted as running' );
+        is( $res->{waiting_count},  0, 'completed test is not counted as waiting' );
+        is( $res->{running_count},  0, 'completed test is not counted as running' );
         is( $res->{finished_count}, 1, 'completed test is counted as finished' );
 
     };
@@ -199,25 +196,26 @@ subtest 'RPCAPI batch_status' => sub {
         my $unknown_batch = 10;
         dies_ok {
             $rpcapi->batch_status( { batch_id => $unknown_batch } );
-        } 'getting results for an unknown batch_id should die';
+        }
+        'getting results for an unknown batch_id should die';
         my $res = $@;
-        is( $res->{error}, 'Zonemaster::Backend::Error::ResourceNotFound', 'correct error type' );
-        is( $res->{message}, 'Unknown batch', 'correct error message' );
-        is( $res->{data}->{batch_id}, $unknown_batch, 'correct data type returned' );
+        is( $res->{error},            'Zonemaster::Backend::Error::ResourceNotFound', 'correct error type' );
+        is( $res->{message},          'Unknown batch',                                'correct error message' );
+        is( $res->{data}->{batch_id}, $unknown_batch,                                 'correct data type returned' );
     };
 };
 
 subtest 'batch with several domains' => sub {
     my $config = Zonemaster::Backend::Config->parse( $config );
     my $rpcapi = init_backend( $config );
-    my $dbh = $rpcapi->{db}->dbh;
+    my $dbh    = $rpcapi->{db}->dbh;
 
     my @domains = sort( 'afnic.fr', 'iis.se' );
 
     my $res = $rpcapi->add_batch_job(
         {
             %$user,
-            domains => \@domains,
+            domains     => \@domains,
             test_params => $params
         }
     );
@@ -227,21 +225,21 @@ subtest 'batch with several domains' => sub {
     # No lists of test IDs requested
     $res = $rpcapi->batch_status( { batch_id => 1 } );
 
-    is( $res->{waiting_count}, scalar @domains, 'correct number of running tests' );
-    is( $res->{running_count}, 0, 'correct number of finished tests' );
-    is( $res->{finished_count}, 0, 'correct number of finished tests' );
-    ok( !exists $res->{waiting_tests}, 'list of waiting tests expected to be absent' );
-    ok( !exists $res->{running_tests}, 'list of running tests expected to be absent' );
+    is( $res->{waiting_count},  scalar @domains, 'correct number of running tests' );
+    is( $res->{running_count},  0,               'correct number of finished tests' );
+    is( $res->{finished_count}, 0,               'correct number of finished tests' );
+    ok( !exists $res->{waiting_tests},  'list of waiting tests expected to be absent' );
+    ok( !exists $res->{running_tests},  'list of running tests expected to be absent' );
     ok( !exists $res->{finished_tests}, 'list of finished tests expected to be absent' );
 
     # List of waiting test IDs requested
     $res = $rpcapi->batch_status( { batch_id => 1, list_waiting_tests => 1 } );
 
-    is( $res->{waiting_count}, scalar @domains, 'correct number of runninng tests' );
-    is( $res->{running_count}, 0, 'correct number of finished tests' );
-    is( $res->{finished_count}, 0, 'correct number of finished tests' );
+    is( $res->{waiting_count},             scalar @domains, 'correct number of runninng tests' );
+    is( $res->{running_count},             0,               'correct number of finished tests' );
+    is( $res->{finished_count},            0,               'correct number of finished tests' );
     is( scalar @{ $res->{waiting_tests} }, scalar @domains, 'correct number of elements in waiting_tests' );
-    ok( !exists $res->{running_tests}, 'list of running tests expected to be absent' );
+    ok( !exists $res->{running_tests},  'list of running tests expected to be absent' );
     ok( !exists $res->{finished_tests}, 'list of finished tests expected to be absent' );
 
     subtest 'table "test_results" contains 2 entries' => sub {
@@ -267,12 +265,12 @@ subtest 'batch with several domains' => sub {
         is_deeply( \@keys, \@domains, 'correct domains' );
 
         foreach my $domain ( @keys ) {
-            is( length($rows->{$domain}->{hash_id}), 16, "[$domain] correct hash_id length" );
-            is( $rows->{$domain}->{batch_id}, 1, "[$domain] correct batch_id" );
+            is( length( $rows->{$domain}->{hash_id} ), 16, "[$domain] correct hash_id length" );
+            is( $rows->{$domain}->{batch_id},          1,  "[$domain] correct batch_id" );
             ok( $rows->{$domain}->{created_at}, "[$domain] defined creation time" );
             check_tolerance( $rows->{$domain}->{created_at}, "[$domain] creation time in tolerance zone" );
-            ok( ! defined $rows->{$domain}->{started_at}, "[$domain] undefined start time" );
-            ok( ! defined $rows->{$domain}->{ended_at}, "[$domain] undefined end time" );
+            ok( !defined $rows->{$domain}->{started_at}, "[$domain] undefined start time" );
+            ok( !defined $rows->{$domain}->{ended_at},   "[$domain] undefined end time" );
         }
     };
 };
@@ -280,26 +278,25 @@ subtest 'batch with several domains' => sub {
 subtest 'batch job still running' => sub {
     my $config = Zonemaster::Backend::Config->parse( $config );
     my $rpcapi = init_backend( $config );
-    my $dbh = $rpcapi->{db}->dbh;
+    my $dbh    = $rpcapi->{db}->dbh;
 
     my @domains = ( 'afnic.fr' );
 
     my $batch_id = $rpcapi->add_batch_job(
         {
             %$user,
-            domains => \@domains,
+            domains     => \@domains,
             test_params => $params
         }
     );
 
     is( $batch_id, 1, 'correct batch job id returned' );
 
-
     subtest 'a batch is already running for the user, new batch creation should not fail' => sub {
         my $batch_id = $rpcapi->add_batch_job(
             {
                 %$user,
-                domains => \@domains,
+                domains     => \@domains,
                 test_params => $params
             }
         );
@@ -313,7 +310,7 @@ subtest 'batch job still running' => sub {
         my $batch_id = $rpcapi->add_batch_job(
             {
                 %$another_user,
-                domains => \@domains,
+                domains     => \@domains,
                 test_params => $params
             }
         );
@@ -332,11 +329,12 @@ subtest 'duplicate user should fail' => sub {
 
     dies_ok {
         $rpcapi->add_api_user( { username => $user->{username}, api_key => "another api key" } );
-    } 'a user with the same username already exists, add_api_user should die';
+    }
+    'a user with the same username already exists, add_api_user should die';
     my $res = $@;
-    is( $res->{error}, 'Zonemaster::Backend::Error::Conflict', 'correct error type' );
-    is( $res->{message}, 'User already exists', 'correct error message' );
-    is( $res->{data}->{username}, $user->{username}, 'correct data type returned' );
+    is( $res->{error},            'Zonemaster::Backend::Error::Conflict', 'correct error type' );
+    is( $res->{message},          'User already exists',                  'correct error message' );
+    is( $res->{data}->{username}, $user->{username},                      'correct data type returned' );
 
     # reset attribute value
     $rpcapi->{db}->dbh->{PrintError} = $printerror_before;
@@ -345,7 +343,7 @@ subtest 'duplicate user should fail' => sub {
 subtest 'normalize "domain" column' => sub {
     my $config = Zonemaster::Backend::Config->parse( $config );
     my $rpcapi = init_backend( $config );
-    my $dbh = $rpcapi->{db}->dbh;
+    my $dbh    = $rpcapi->{db}->dbh;
 
     my %domains_to_test = (
         "aFnIc.Fr"  => "afnic.fr",
@@ -357,7 +355,7 @@ subtest 'normalize "domain" column' => sub {
     my $batch_id = $rpcapi->add_batch_job(
         {
             %$user,
-            domains => \@domains,
+            domains     => \@domains,
             test_params => $params
         }
     );

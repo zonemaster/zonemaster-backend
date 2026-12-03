@@ -16,8 +16,8 @@ use Locale::Messages   qw( LC_MESSAGES LC_ALL );
 use Locale::TextDomain qw( Zonemaster-Backend );
 use Log::Any           qw( $log );
 use Mojo::JSON::Pointer;
-use POSIX        qw( setlocale );
-use Scalar::Util qw( blessed );
+use POSIX                   qw( setlocale );
+use Scalar::Util            qw( blessed );
 use Zonemaster::Backend::DB qw( $TEST_WAITING $TEST_RUNNING $TEST_COMPLETED $TEST_CANCELLED $TEST_CRASHED );
 use Zonemaster::Backend::Errors;
 use Zonemaster::Backend::TLD_URL;
@@ -353,7 +353,6 @@ sub test_progress {
     return $result;
 }
 
-
 # {
 #     "state": state,          // in all states
 #     "created_at": timestamp, // in all states
@@ -362,13 +361,10 @@ sub test_progress {
 #     "progress": int          // only in states "running", "completed", "cancelled" and "crashed"
 # }
 
-$json_schemas{job_status} = joi->object->strict->props(
-    job_id => $zm_validator->test_id->required
-);
+$json_schemas{job_status} = joi->object->strict->props( job_id => $zm_validator->test_id->required );
 
 sub job_status {
     my ( $self, $params ) = @_;
-
 
     my $result;
     eval {
@@ -377,7 +373,7 @@ sub job_status {
         my $job_results = $self->{db}->select_test_results( $test_id );
 
         $result = {
-            state => $self->{db}->test_state( $test_id ),
+            state      => $self->{db}->test_state( $test_id ),
             created_at => $job_results->{created_at},
         };
 
@@ -386,13 +382,14 @@ sub job_status {
             $result->{progress}   = $self->{db}->test_progress( $test_id );
         }
 
-        if ( $result->{state} eq $TEST_COMPLETED
+        if (   $result->{state} eq $TEST_COMPLETED
             || $result->{state} eq $TEST_CANCELLED
-            || $result->{state} eq $TEST_CRASHED ) {
-                $result->{ended_at} = $job_results->{ended_at};
+            || $result->{state} eq $TEST_CRASHED )
+        {
+            $result->{ended_at} = $job_results->{ended_at};
         }
     };
-    if ($@) {
+    if ( $@ ) {
         handle_exception( $@ );
     }
 
@@ -879,7 +876,7 @@ sub jsonrpc_validate {
     }
 
     my $method_schema = $json_schemas{ $jsonrpc_request->{method} };
-    if ( blessed $method_schema) {
+    if ( blessed $method_schema ) {
         $method_schema = $method_schema->compile;
     }
 
@@ -922,7 +919,7 @@ sub validate_params {
 
     push @error_response, $self->_set_error_message_locale( $params );
 
-    if ( blessed $method_schema) {
+    if ( blessed $method_schema ) {
         $method_schema = $method_schema->compile;
     }
     my $jv = JSON::Validator::Schema::Draft7->new->coerce( 'booleans,numbers,strings' )->data( $method_schema );

@@ -2,7 +2,7 @@
 
 ### Purpose
 This repository is one of the components of the Zonemaster software. For an
-overview of the Zonemaster software, please see the [Zonemaster repository].
+overview of the Zonemaster software, please see the [Zonemaster documentation].
 
 This component is the Backend JSON/RPC service of the Zonemaster project.
 It exposes a JSON/RPC API for running tests either individually, or
@@ -38,7 +38,6 @@ See the [configuration documentation].
 
 The Zonemaster-Backend documentation is split up into several documents:
 
-* A number of [Typographic Conventions] are used throughout this documentation.
 * The [Architecture] document describes each of the Zonemaster Backend
   components and how they operate. It also discusses all central concepts
   needed to understand Zonemaster-Backend, and contains a glossary over
@@ -72,4 +71,4 @@ be found in the [LICENSE](LICENSE) file included in this respository.
 [Typographic Conventions]:        docs/TypographicConventions.md
 [Upgrade document]:               https://doc.zonemaster.net/latest/upgrading/backend.html
 [Zonemaster-Engine installation]: https://doc.zonemaster.net/latest/installation/zonemaster-engine.html
-[Zonemaster repository]:          https://github.com/zonemaster/zonemaster
+[Zonemaster documentation]:       https://doc.zonemaster.net/

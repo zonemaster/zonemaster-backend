@@ -2,7 +2,6 @@ Changes
 CONTRIBUTING.md
 docs/Architecture.md
 docs/files-description.md
-docs/TypographicConventions.md
 inc/Module/Install.pm
 inc/Module/Install/Base.pm
 inc/Module/Install/Can.pm

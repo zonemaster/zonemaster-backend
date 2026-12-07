@@ -9,6 +9,7 @@ use Log::Any::Test;
 use Log::Any qw( $log );
 
 my $TIME;
+
 BEGIN {
     $TIME = CORE::time();
 
@@ -17,12 +18,13 @@ BEGIN {
 
 use Data::Dumper;
 use File::ShareDir qw[dist_file];
-use File::Temp qw[tempdir];
+use File::Temp     qw[tempdir];
 
 my $t_path;
+
 BEGIN {
     use File::Spec::Functions qw( rel2abs );
-    use File::Basename qw( dirname );
+    use File::Basename        qw( dirname );
     $t_path = dirname( rel2abs( $0 ) );
 }
 use lib $t_path;
@@ -40,7 +42,7 @@ sub advance_time {
 my $db_backend = TestUtil::db_backend();
 
 my $tempdir = tempdir( CLEANUP => 1 );
-my $config = Zonemaster::Backend::Config->parse( <<EOF );
+my $config  = Zonemaster::Backend::Config->parse( <<EOF );
 [DB]
 engine = $db_backend
 
@@ -86,7 +88,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
             my @cases = (
                 {
                     old_state  => $TEST_WAITING,
-                    transition => [ 'store_results', '{}' ],
+                    transition => ['set_test_completed'],
                     throws     => qr/illegal transition/,
                 },
                 {
@@ -102,8 +104,8 @@ subtest 'Everything but Test::NoWarnings' => sub {
                 },
                 {
                     old_state  => $TEST_RUNNING,
-                    transition => [ 'store_results', '{}' ],
-                    returns    => undef,
+                    transition => ['set_test_completed'],
+                    returns    => '',
                     new_state  => $TEST_COMPLETED,
                 },
                 {
@@ -113,7 +115,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
                 },
                 {
                     old_state  => $TEST_COMPLETED,
-                    transition => [ 'store_results', '{}' ],
+                    transition => ['set_test_completed'],
                     throws     => qr/illegal transition/,
                 },
             );
@@ -129,21 +131,15 @@ subtest 'Everything but Test::NoWarnings' => sub {
                     my $rv_string = Data::Dumper->new( [ $case->{returns} ] )->Indent( 0 )->Terse( 1 )->Dump;
 
                     my $result = $db->$transition( $testid1, @args );
-                    is $result,
-                      $case->{returns},
-                      "In state '$case->{old_state}' transition '$transition' should return $rv_string,";
+                    is $result, $case->{returns}, "In state '$case->{old_state}' transition '$transition' should return $rv_string,";
 
                     if ( $case->{new_state} ) {
                         $current_state = $db->test_state( $testid1 );
-                        is $current_state,
-                          $case->{new_state},
-                          "and it should move the test to '$case->{new_state}' state.";
+                        is $current_state, $case->{new_state}, "and it should move the test to '$case->{new_state}' state.";
                     }
                     else {
                         $current_state = $db->test_state( $testid1 );
-                        is $current_state,
-                          $case->{old_state},
-                          "and it should not affect the actual state.";
+                        is $current_state, $case->{old_state}, "and it should not affect the actual state.";
                     }
                 }
                 elsif ( exists $case->{throws} ) {
@@ -153,9 +149,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
                     $case->{throws}, "In state '$case->{old_state}' transition '$transition' should throw an exception,";
 
                     $current_state = $db->test_state( $testid1 );
-                    is $current_state,
-                      $case->{old_state},
-                      "and it should not affect the actual state.";
+                    is $current_state, $case->{old_state}, "and it should not affect the actual state.";
                 }
                 else {
                     BAIL_OUT( "Invalid case specification!" );
@@ -190,7 +184,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
             is $db->test_progress( $testid1, 100 ), 99, "Setting progress to 100 should succeed, but actual clamped value is returned,";
             is $db->test_progress( $testid1 ),      99, "and it should persist at the clamped value.";
 
-            $db->store_results( $testid1, '{}' );
+            $db->set_test_completed( $testid1 );
 
             throws_ok { $db->test_progress( $testid1, 100 ) } qr/illegal update/, "Setting progress should throw an exception in 'completed' state.";
         };
@@ -250,12 +244,12 @@ subtest 'Everything but Test::NoWarnings' => sub {
                 api_key  => "key"
             );
             my @domains = ( 'zone1.rpcapi.example', 'zone5.rpcapi.example' );
-            my $params = {
+            my $params  = {
                 %user,
-                domains => \@domains,
+                domains     => \@domains,
                 test_params => {
                     priority => 5,
-                    queue   => 0
+                    queue    => 0
                 }
             };
             $db->add_api_user( $user{username}, $user{api_key} );
@@ -285,7 +279,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
             );
             is( $count_zone1, 3, '3 tests for domain "zone1.rpcapi.example' );
             my $test_id = $db->create_new_test( 'zone5.rpcapi.example', {}, 10 );
-            ok( ! grep(/$test_id/, @batch_test_ids), 'new single test should not reuse batch tests' );
+            ok( !grep( /$test_id/, @batch_test_ids ), 'new single test should not reuse batch tests' );
         };
     };
 };

@@ -263,15 +263,14 @@ sub cmd_start_domain_test {
 
  zmb [GLOBAL OPTIONS] test_progress [OPTIONS]
 
- Obsolete, will be removed in version 2027.2
+ Deprecated - to be removed in v2027.2
 
  Options:
    --test-id TEST_ID
 
 =cut
 
-# Obsolete
-# Need to be removed for 2027.2
+# Deprecated - to be removed in v2027.2
 sub cmd_test_progress {
     my @opts = @_;
 

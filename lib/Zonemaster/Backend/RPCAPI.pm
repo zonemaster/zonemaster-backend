@@ -786,6 +786,8 @@ sub batch_create {
     my $confapikeys = $self->{config}->RPCAPI_batch_api_key; # Hash ref
     my $maxsize = $self->{config}->RPCAPI_max_anonymous_batch_size;
 
+    my $drop_create_index = 1; # Default setting, unset for anonymous batches.
+
     my $results;
     eval {
 
@@ -815,6 +817,7 @@ sub batch_create {
                     path => '/test_params',
                     message => 'Not permitted in anonymous mode' },
                 ) if %{ $params->{test_params} // {} };
+            $drop_create_index = 0;
         }
 
         $params->{test_params}{profile}  //= "default";
@@ -825,8 +828,7 @@ sub batch_create {
         $params->{test_params}{ipv4} //= $profile->get( "net.ipv4" );
         $params->{test_params}{ipv6} //= $profile->get( "net.ipv6" );
 
-        $results = $self->{db}->batch_create( $params );
-
+        $results = $self->{db}->batch_create( $params, $drop_create_index );
     };
 
     if ( $@ ) {

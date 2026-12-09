@@ -485,6 +485,34 @@ sub set_test_completed {
     }
 }
 
+=head2 batch_id_from_hash_batch_id
+
+Returns the plain batch ID from the hash batch ID.
+=cut
+
+sub batch_id_from_hash_batch_id {
+    my ( $self, $hash_batch_id) =@_;
+
+    my $dbh = $self->dbh;
+    my ( $id ) = $dbh->selectrow_array(
+        q[
+            SELECT id
+            FROM batch_jobs
+            WHERE hash_batch_id = ?
+        ],
+        undef,
+        $hash_batch_id
+    );
+
+    die Zonemaster::Backend::Error::ResourceNotFound->new(
+        message => "Batch ID not found",
+        data => { hash_batch_id => $hash_batch_id } )
+        unless defined $id;
+
+    return $id;
+}
+
+
 sub select_test_results {
     my ( $self, $test_id ) = @_;
 
@@ -657,7 +685,7 @@ Create a batch and resturns Batch ID and Hash Batch ID
 
 sub create_new_batch_job {
     my ( $self, $username ) = @_;
-    
+
     my $now         = time();
     my $new_hash_batch_id = 'B-' . substr(md5_hex($now.rand()), 0, 16);
     $username = 'NONAME' unless $username;
@@ -853,31 +881,33 @@ sub batch_status {
 
     my $batchid = $test_params->{batch_id}; # Either Batch ID or Hash Batch ID.
 
-    die Zonemaster::Backend::Error::ResourceNotFound->new( message => "Unknown batch", data => { batch_id => $batchid } )
+    die Zonemaster::Backend::Error::ResourceNotFound->new(
+        message => "Unknown batch",
+        data => { batch_id => $batchid } )
         unless defined $self->batch_exists_in_db( $batchid );
 
     my $dbh = $self->dbh;
-    my $id_field;
+    my $id;
 
     my %result;
     $result{waiting_count} = 0;
     $result{running_count} = 0;
     $result{finished_count} = 0;
 
+
     if ( $batchid =~ /^B-/ ) {
-        $id_field = 'hash_batch_id';
+        ( $id ) = $self->batch_id_from_hash_batch_id( $batchid );
     } else {
-        $id_field = 'batch_id';
+        $id = $batchid;
     }
 
     my $query = "
         SELECT hash_id, progress
         FROM test_results
-        WHERE $id_field=?";
-
+        WHERE batch_id=?";
 
     my $sth1 = $dbh->prepare( $query );
-    $sth1->execute( $batchid );
+    $sth1->execute( $id );
 
     while ( my $h = $sth1->fetchrow_hashref ) {
         if ( $h->{progress} eq '0' ) {

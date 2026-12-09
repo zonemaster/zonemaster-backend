@@ -344,7 +344,7 @@ sub test_progress {
     my $result = 0;
     eval {
         my $test_id = $params->{test_id};
-        $result = $self->{db}->test_progress( $test_id );
+        $result = $self->{db}->job_status( $test_id )->{progress};
     };
     if ( $@ ) {
         handle_exception( $@ );
@@ -376,25 +376,25 @@ sub job_status {
 
     my $result;
     eval {
-        my $test_id = $params->{job_id};
+        my $job_id = $params->{job_id};
 
-        my $job_results = $self->{db}->select_test_results( $test_id );
+        my $href = $self->{db}->job_status( $job_id );
 
         $result = {
-            state      => $self->{db}->test_state( $test_id ),
-            created_at => $job_results->{created_at},
+            state      => $href->{state},
+            created_at => $href->{created_at},
         };
 
-        if ( $result->{state} ne $TEST_WAITING ) {
-            $result->{started_at} = $job_results->{started_at};
-            $result->{progress}   = $self->{db}->test_progress( $test_id );
+        if ( $href->{state} ne $TEST_WAITING ) {
+            $result->{started_at} = $href->{started_at};
+            $result->{progress}   = $href->{progress};
         }
 
-        if (   $result->{state} eq $TEST_COMPLETED
-            || $result->{state} eq $TEST_CANCELLED
-            || $result->{state} eq $TEST_CRASHED )
+        if (   $href->{state} eq $TEST_COMPLETED
+            || $href->{state} eq $TEST_CANCELLED
+            || $href->{state} eq $TEST_CRASHED )
         {
-            $result->{ended_at} = $job_results->{ended_at};
+            $result->{ended_at} = $href->{ended_at};
         }
     };
     if ( $@ ) {

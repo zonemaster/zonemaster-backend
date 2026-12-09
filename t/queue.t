@@ -17,6 +17,7 @@ use Zonemaster::Backend::DB qw( $TEST_RUNNING );
 use Zonemaster::Engine;
 
 my $t_path;
+
 BEGIN {
     $t_path = dirname( rel2abs( $0 ) );
 }
@@ -68,7 +69,7 @@ subtest 'Everything but Test::NoWarnings' => sub {
               [ undef, undef ],
               "Claimed test is removed from queue";
             is
-              $db->test_state( $testid1 ),
+              $db->job_status( $testid1 )->{state},
               $TEST_RUNNING,
               "Claimed test is in 'running' state";
         };

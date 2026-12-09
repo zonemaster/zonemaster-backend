@@ -102,8 +102,8 @@ subtest 'Everything but Test::NoWarnings' => sub {
         subtest 'State transitions' => sub {
             my $testid1 = $db->create_new_test( "1.transition.test", {}, 10 );
             is ref $testid1, '', "create_new_test should return 'testid' scalar";
-            my $current_state = $db->test_state( $testid1 );
-            is $current_state, $TEST_WAITING, "New test starts out in 'waiting' state.";
+            my $cur_status = $db->job_status( $testid1 );
+            is $cur_status->{state}, $TEST_WAITING, "New test starts out in 'waiting' state.";
             assert_state_timestamps( $db, $testid1, $TEST_WAITING );
 
             my @cases = (
@@ -142,8 +142,8 @@ subtest 'Everything but Test::NoWarnings' => sub {
             );
 
             for my $case ( @cases ) {
-                if ( $case->{old_state} ne $current_state ) {
-                    BAIL_OUT( "Assuming to be in '$case->{old_state}' but we're actually in '$current_state'!" );
+                if ( $case->{old_state} ne $cur_status->{state} ) {
+                    BAIL_OUT( "Assuming to be in '$case->{old_state}' but we're actually in '$cur_status->{state}'!" );
                 }
 
                 my ( $transition, @args ) = @{ $case->{transition} };
@@ -155,13 +155,13 @@ subtest 'Everything but Test::NoWarnings' => sub {
                     is $result, $case->{returns}, "In state '$case->{old_state}' transition '$transition' should return $rv_string,";
 
                     if ( $case->{new_state} ) {
-                        $current_state = $db->test_state( $testid1 );
-                        is $current_state, $case->{new_state}, "and it should move the test to '$case->{new_state}' state.";
+                        $cur_status = $db->job_status( $testid1 );
+                        is $cur_status->{state}, $case->{new_state}, "and it should move the test to '$case->{new_state}' state.";
                         assert_state_timestamps( $db, $testid1, $case->{new_state} );
                     }
                     else {
-                        $current_state = $db->test_state( $testid1 );
-                        is $current_state, $case->{old_state}, "and it should not affect the actual state.";
+                        $cur_status = $db->job_status( $testid1 );
+                        is $cur_status->{state}, $case->{old_state}, "and it should not affect the actual state.";
                     }
                 }
                 elsif ( exists $case->{throws} ) {
@@ -170,8 +170,8 @@ subtest 'Everything but Test::NoWarnings' => sub {
                     }
                     $case->{throws}, "In state '$case->{old_state}' transition '$transition' should throw an exception,";
 
-                    $current_state = $db->test_state( $testid1 );
-                    is $current_state, $case->{old_state}, "and it should not affect the actual state.";
+                    $cur_status = $db->job_status( $testid1 );
+                    is $cur_status->{state}, $case->{old_state}, "and it should not affect the actual state.";
                 }
                 else {
                     BAIL_OUT( "Invalid case specification!" );
@@ -185,33 +185,46 @@ subtest 'Everything but Test::NoWarnings' => sub {
 
             throws_ok { $db->test_progress( $testid1, 1 ) } qr/illegal update/, "Setting progress should throw an exception in 'waiting' state.";
 
-            $db->claim_test( $testid1 );
+            {
+                $db->claim_test( $testid1 );
+                my $cur_status = $db->job_status( $testid1 );
+                is $cur_status->{state},    $TEST_RUNNING, "Claimed test should be in 'running' state.";
+                is $cur_status->{progress}, 1,             "Progress should be 1 entering the 'running' state.";
+            }
 
-            # Logically progress is 0 entering the 'running' state, but because
-            # of implementation details we're clamping it to the range 1-99
-            # inclusive.
-            is $db->test_state( $testid1 ), $TEST_RUNNING, "Claimed test should be in 'running' state.";
-            is $db->test_progress( $testid1 ), 1, "Progress should be 1 entering the 'running' state.";
+            {
+                is $db->test_progress( $testid1, 0 ), 1, "Setting progress to 0 should succeed, but actual clamped value is returned,";
+                my $cur_status = $db->job_status( $testid1 );
+                is $cur_status->{progress},           1, "and it should persist at the clamped value.";
+                is $db->test_progress( $testid1, 0 ), 1, "Setting the same progress again should succeed.";
+            }
 
-            is $db->test_progress( $testid1, 0 ), 1, "Setting progress to 0 should succeed, but actual clamped value is returned,";
-            is $db->test_progress( $testid1 ),    1, "and it should persist at the clamped value.";
-            is $db->test_progress( $testid1, 0 ), 1, "Setting the same progress again should succeed.";
+            {
+                is $db->test_progress( $testid1, 2 ), 2, "Setting a higher progress should be allowed,";
+                my $cur_status = $db->job_status( $testid1 );
+                is $cur_status->{progress},           2, "and it should persist at the new value.";
+                is $db->test_progress( $testid1, 2 ), 2, "Setting the same progress again should succeed.";
+            }
 
-            is $db->test_progress( $testid1, 2 ), 2, "Setting a higher progress should be allowed,";
-            is $db->test_progress( $testid1 ),    2, "and it should persist at the new value.";
-            is $db->test_progress( $testid1, 2 ), 2, "Setting the same progress again should succeed.";
+            {
+                throws_ok { $db->test_progress( $testid1, 0 ) } qr/illegal update/, "Setting a lower progress should throw an exception,";
+                my $cur_status = $db->job_status( $testid1 );
+                is $cur_status->{progress}, 2, "and it should persist at the old value.";
+            }
 
-            throws_ok { $db->test_progress( $testid1, 0 ) } qr/illegal update/, "Setting a lower progress should throw an exception,";
-            is $db->test_progress( $testid1 ), 2, "and it should persist at the old value.";
+            {
+                is $db->test_progress( $testid1, 100 ), 99, "Setting progress to 100 should succeed, but actual clamped value is returned,";
+                my $cur_status = $db->job_status( $testid1 );
+                is $cur_status->{progress}, 99,            "and it should persist at the clamped value.";
+                is $cur_status->{state},    $TEST_RUNNING, "Progress updates should not leave the 'running' state.";
+            }
 
-            is $db->test_progress( $testid1, 100 ), 99, "Setting progress to 100 should succeed, but actual clamped value is returned,";
-            is $db->test_progress( $testid1 ),      99, "and it should persist at the clamped value.";
-            is $db->test_state( $testid1 ), $TEST_RUNNING, "Progress updates should not leave the 'running' state.";
-
-            $db->set_test_completed( $testid1 );
-
-            is $db->test_state( $testid1 ), $TEST_COMPLETED, "Stored results should put the test in 'completed' state.";
-            throws_ok { $db->test_progress( $testid1, 100 ) } qr/illegal update/, "Setting progress should throw an exception in 'completed' state.";
+            {
+                $db->set_test_completed( $testid1 );
+                my $cur_status = $db->job_status( $testid1 );
+                is $cur_status->{state}, $TEST_COMPLETED, "Stored results should put the test in 'completed' state.";
+                throws_ok { $db->test_progress( $testid1, 100 ) } qr/illegal update/, "Setting progress should throw an exception in 'completed' state.";
+            }
         };
 
         subtest 'Testid reuse' => sub {
@@ -245,10 +258,12 @@ subtest 'Everything but Test::NoWarnings' => sub {
 
             $db->process_unfinished_tests( undef, 10 );
 
-            is $db->test_progress( $testid3 ), 1,   'leave test alone AT its timeout';
-            is $db->test_progress( $testid2 ), 100, 'terminate test AFTER its timeout';
-            is $db->test_state( $testid3 ), $TEST_RUNNING, 'test at timeout remains running';
-            is $db->test_state( $testid2 ), $TEST_CANCELLED, 'test after timeout is cancelled';
+            my $status3 = $db->job_status( $testid3 );
+            my $status2 = $db->job_status( $testid2 );
+            is $status3->{progress}, 1,               'leave test alone AT its timeout';
+            is $status2->{progress}, 100,             'terminate test AFTER its timeout';
+            is $status3->{state},    $TEST_RUNNING,   'test at timeout remains running';
+            is $status2->{state},    $TEST_CANCELLED, 'test after timeout is cancelled';
             assert_state_timestamps( $db, $testid3, $TEST_RUNNING );
             assert_state_timestamps( $db, $testid2, $TEST_CANCELLED );
 
@@ -262,8 +277,9 @@ subtest 'Everything but Test::NoWarnings' => sub {
 
             $db->process_dead_test( $testid4 );
 
-            is $db->test_progress( $testid4 ), 100, 'terminates test';
-            is $db->test_state( $testid4 ), $TEST_CRASHED, 'terminated test is marked as crashed';
+            my $status = $db->job_status( $testid4 );
+            is $status->{progress}, 100,           'terminates test';
+            is $status->{state},    $TEST_CRASHED, 'terminated test is marked as crashed';
             assert_state_timestamps( $db, $testid4, $TEST_CRASHED );
 
             is count_died_messages( $db->test_results( $testid4 ) ), 1, 'one died message present after crash';

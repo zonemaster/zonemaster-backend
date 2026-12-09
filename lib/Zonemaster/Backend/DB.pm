@@ -363,12 +363,11 @@ sub recent_test_hash_id {
 
 =head2 test_progress( $test_id, $progress )
 
-Get/set the progress value of the test associated with C<$test_id>.
+Set the progress value of the test associated with C<$test_id>.
 
-The given C<$progress> must be either C<undef> (when getting) or an number in
-the range 0-100 inclusive (when setting).
+The given C<$progress> must a number in the range 0-100 inclusive.
 
-If defined, C<$progress> is clamped to 1-99 inclusive.
+C<$progress> is clamped to 1-99 inclusive.
 
 Dies when:
 
@@ -397,59 +396,69 @@ an error occurs in the database interface
 sub test_progress {
     my ( $self, $test_id, $progress ) = @_;
 
-    if ( defined $progress ) {
-        if ( $progress < 0 || 100 < $progress ) {
-            die Zonemaster::Backend::Error::Internal->new( reason => "progress out of range" );
-        }
-        elsif ( $progress < 1 ) {
-            $progress = 1;
-        }
-        elsif ( 99 < $progress ) {
-            $progress = 99;
-        }
+    if ( !defined $progress ) {
+        croak 'missing argument: $progress';
+    }
+    if ( $progress < 0 || 100 < $progress ) {
+        die Zonemaster::Backend::Error::Internal->new( reason => "progress out of range" );
+    }
+    elsif ( $progress < 1 ) {
+        $progress = 1;
+    }
+    elsif ( 99 < $progress ) {
+        $progress = 99;
+    }
 
-        my $rows_affected = $self->dbh->do(
-            q[
+    my $rows_affected = $self->dbh->do(
+        q[
                 UPDATE test_results
                 SET progress = ?
                 WHERE hash_id = ?
                   AND state = ?
                   AND progress <= ?
             ],
-            undef,
-            $progress,
-            $test_id,
-            $TEST_RUNNING,
-            $progress,
-        );
-        if ( $rows_affected == 0 ) {
-            die Zonemaster::Backend::Error::Internal->new( reason => 'job not found or illegal update' );
-        }
-
-        return $progress;
-    }
-
-    my ( $result ) = $self->dbh->selectrow_array(
-        q[
-            SELECT progress
-            FROM test_results
-            WHERE hash_id = ?
-        ],
         undef,
+        $progress,
         $test_id,
+        $TEST_RUNNING,
+        $progress,
     );
-    if ( !defined $result ) {
-        die Zonemaster::Backend::Error::Internal->new( reason => 'job not found' );
+    if ( $rows_affected == 0 ) {
+        die Zonemaster::Backend::Error::Internal->new( reason => 'job not found or illegal update' );
     }
 
-    return $result;
+    return $progress;
 }
 
-=head2 test_state( $test_id )
+=head2 job_status( $job_id )
 
-Get the state of the test associated with C<$test_id>.
+Get the status of the job associated with C<$job_id>.
 
-Returns one of the state constants documented in L</TEST LIFECYCLE>.
+Returns a hashref with the following keys:
+
+=over 2
+
+=item state
+
+One of the state constants documented in L</TEST LIFECYCLE>.
+
+=item progress
+
+An integer between 0 and 100, inclusive.
+
+=item created_at
+
+A UTC timestamp in ISO 8601 format.
+
+=item started_at
+
+A UTC timestamp in ISO 8601 format, or C<undef>.
+
+=item ended_at
+
+A UTC timestamp in ISO 8601 format, or C<undef>.
+
+=back
 
 Dies when:
 
@@ -457,7 +466,7 @@ Dies when:
 
 =item
 
-attempting to access a test that does not exist
+attempting to access a job that does not exist
 
 =item
 
@@ -467,24 +476,33 @@ an error occurs in the database interface
 
 =cut
 
-sub test_state {
-    my ( $self, $test_id ) = @_;
+sub job_status {
+    my ( $self, $job_id ) = @_;
 
-    my ( $state ) = $self->dbh->selectrow_array(
+    my $href = $self->dbh->selectrow_hashref(
         q[
-            SELECT state
+            SELECT
+                state,
+                progress,
+                created_at,
+                started_at,
+                ended_at
             FROM test_results
             WHERE hash_id = ?
         ],
         undef,
-        $test_id,
+        $job_id,
     );
 
-    if ( !defined $state ) {
+    if ( !defined $href ) {
         die Zonemaster::Backend::Error::Internal->new( reason => 'job not found' );
     }
 
-    return $state;
+    $href->{created_at} = $self->to_iso8601( $href->{created_at} );
+    $href->{started_at} = $self->to_iso8601( $href->{started_at} ) if defined $href->{started_at};
+    $href->{ended_at}   = $self->to_iso8601( $href->{ended_at} )   if defined $href->{ended_at};
+
+    return $href;
 }
 
 =head2 set_test_completed
@@ -529,7 +547,7 @@ sub set_test_completed {
         die Zonemaster::Backend::Error::Internal->new( reason => 'invalid terminal state', );
     }
 
-    my $current_state = $self->test_state( $test_id );
+    my $current_state = $self->job_status( $test_id )->{state};
 
     if ( $current_state ne $TEST_RUNNING ) {
         die Zonemaster::Backend::Error::Internal->new( reason => 'illegal transition to terminal state (COMPLETED/CANCELLED/CRASHED)' );

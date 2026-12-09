@@ -92,34 +92,18 @@ L<Test Lifecycle Database Model|https://github.com/zonemaster/zonemaster-backend
 
 The test is waiting to be claimed by a worker.
 
-=cut
-
-Readonly our $TEST_WAITING => 'waiting';
-
 =head2 $TEST_RUNNING
 
 The test has been claimed by a worker for processing.
-
-=cut
-
-Readonly our $TEST_RUNNING => 'running';
 
 =head2 $TEST_COMPLETED
 
 The test finished normally.
 
-=cut
-
-Readonly our $TEST_COMPLETED => 'completed';
-
 =head2 $TEST_CANCELLED
 
 The test was terminated because it exceeded the configured maximum execution
 time.
-
-=cut
-
-Readonly our $TEST_CANCELLED => 'cancelled';
 
 =head2 $TEST_CRASHED
 
@@ -127,7 +111,12 @@ The worker processing the test terminated unexpectedly before the test finished.
 
 =cut
 
-Readonly our $TEST_CRASHED => 'crashed';
+# These values must match the corresponding states in the database schema.
+Readonly our $TEST_WAITING   => 'waiting';
+Readonly our $TEST_RUNNING   => 'running';
+Readonly our $TEST_COMPLETED => 'completed';
+Readonly our $TEST_CANCELLED => 'cancelled';
+Readonly our $TEST_CRASHED   => 'crashed';
 
 =head2 State transitions
 

@@ -15,10 +15,11 @@ invariants:
 A `CHECK` constraint enforces that the `state` column has one of the above
 values.
 
-The state is authoritative for the lifecycle of a test. The `progress` column
-indicates processing progress while a test is running and is set to `100` for
-every terminal state. It must not be used to distinguish `completed`,
-`cancelled`, and `crashed`.
+The `state` column is the authoritative source of a test's lifecycle state. The
+`progress` column represents processing progress. The relationship between these
+columns shown in the table reflects the current implementation and is subject to
+change. Consumers must not infer the value of either column from the value of
+the other.
 
 ## State Transitions
 

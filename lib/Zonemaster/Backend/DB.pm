@@ -550,7 +550,7 @@ sub set_test_completed {
     my $current_state = $self->job_status( $test_id )->{state};
 
     if ( $current_state ne $TEST_RUNNING ) {
-        die Zonemaster::Backend::Error::Internal->new( reason => 'illegal transition to terminal state (COMPLETED/CANCELLED/CRASHED)' );
+        die Zonemaster::Backend::Error::Internal->new( reason => 'illegal transition to terminal state (completed/cancelled/crashed)' );
     }
 
     my $rows_affected = $self->dbh->do(
@@ -1008,7 +1008,7 @@ sub select_unfinished_tests {
 =head2 force_end_test($hash_id, $msg)
 
 Store the L<Zonemaster::Engine::Logger::Entry> $msg log entry into the database
-and mark test with $hash_id as COMPLETED / CANCELLED / CRASHED.
+and mark test with $hash_id as completed / cancelled / crashed.
 
 =cut
 

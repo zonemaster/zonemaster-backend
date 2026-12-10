@@ -62,6 +62,14 @@ has 'dbhandlepid' => (
     required => 0,
 );
 
+our @EXPORT_OK = qw(
+  $JOB_WAITING
+  $JOB_RUNNING
+  $JOB_COMPLETED
+  $JOB_CANCELLED
+  $JOB_CRASHED
+);
+
 =head1 CONSTANTS
 
 =head2 $REQUIRED_SCHEMA_VERSION
@@ -72,73 +80,65 @@ A positive integer. The database schema version that this module is compatible w
 
 Readonly our $REQUIRED_SCHEMA_VERSION => 2;
 
-our @EXPORT_OK = qw(
-  $TEST_WAITING
-  $TEST_RUNNING
-  $TEST_COMPLETED
-  $TEST_CANCELLED
-  $TEST_CRASHED
-);
+=head1 JOB LIFECYCLE
 
-=head1 TEST LIFECYCLE
-
-A test is always in exactly one of the following states.
+A job (test) is always in exactly one of the following states.
 The corresponding constants can be imported from this module.
 
 The underlying database model, including state invariants, is described in
-L<Test Lifecycle Database Model|https://github.com/zonemaster/zonemaster-backend/blob/master/docs/test-lifecycle-database-model.md>.
+L<Test Lifecycle Database Model|https://github.com/zonemaster/zonemaster-backend/blob/master/docs/job-lifecycle-database-model.md>.
 
-=head2 $TEST_WAITING
+=head2 $JOB_WAITING
 
-The test is waiting to be claimed by a worker.
+The job (test) is waiting to be claimed by a worker.
 
-=head2 $TEST_RUNNING
+=head2 $JOB_RUNNING
 
-The test has been claimed by a worker for processing.
+The job (test) has been claimed by a worker for processing.
 
-=head2 $TEST_COMPLETED
+=head2 $JOB_COMPLETED
 
-The test finished normally.
+The job (test) finished normally.
 
-=head2 $TEST_CANCELLED
+=head2 $JOB_CANCELLED
 
-The test was terminated because it exceeded the configured maximum execution
+The job (test) was terminated because it exceeded the configured maximum execution
 time.
 
-=head2 $TEST_CRASHED
+=head2 $JOB_CRASHED
 
-The worker processing the test terminated unexpectedly before the test finished.
+The worker processing the job (test) terminated unexpectedly before the job finished.
 
 =cut
 
 # These values must match the corresponding states in the database schema.
-Readonly our $TEST_WAITING   => 'waiting';
-Readonly our $TEST_RUNNING   => 'running';
-Readonly our $TEST_COMPLETED => 'completed';
-Readonly our $TEST_CANCELLED => 'cancelled';
-Readonly our $TEST_CRASHED   => 'crashed';
+Readonly our $JOB_WAITING   => 'waiting';
+Readonly our $JOB_RUNNING   => 'running';
+Readonly our $JOB_COMPLETED => 'completed';
+Readonly our $JOB_CANCELLED => 'cancelled';
+Readonly our $JOB_CRASHED   => 'crashed';
 
 =head2 State transitions
 
-Tests are created in the C<$TEST_WAITING> state by C<create_new_test()>.
+Tests are created in the C<$JOB_WAITING> state by C<create_new_test()>.
 
-L</claim_test> transitions a test from C<$TEST_WAITING> to C<$TEST_RUNNING>.
+L</claim_test> transitions a job (test) from C<$JOB_WAITING> to C<$JOB_RUNNING>.
 
-L</set_test_completed> transitions a test from C<$TEST_RUNNING> to one of
+L</set_test_completed> transitions a job from C<$JOB_RUNNING> to one of
 the following terminal states:
 
 =over 4
 
-=item * C<$TEST_COMPLETED>
+=item * C<$JOB_COMPLETED>
 
-=item * C<$TEST_CANCELLED>
+=item * C<$JOB_CANCELLED>
 
-=item * C<$TEST_CRASHED>
+=item * C<$JOB_CRASHED>
 
 =back
 
 L</process_unfinished_tests> and L</process_dead_test> handle transitions
-to C<$TEST_CANCELLED> and C<$TEST_CRASHED>, respectively.
+to C<$JOB_CANCELLED> and C<$JOB_CRASHED>, respectively.
 
 No other state transitions are permitted.
 
@@ -327,7 +327,7 @@ sub create_new_test {
             $self->format_time( time() ),
             $priority,
             $queue_label,
-            $TEST_WAITING,
+            $JOB_WAITING,
             $fingerprint,
             $encoded_params,
             encode_utf8( $test_params->{domain} ),
@@ -363,7 +363,7 @@ sub recent_test_hash_id {
 
 =head2 test_progress( $test_id, $progress )
 
-Set the progress value of the test associated with C<$test_id>.
+Set the progress value of the job (test) associated with C<$test_id>.
 
 The given C<$progress> must a number in the range 0-100 inclusive.
 
@@ -420,7 +420,7 @@ sub test_progress {
         undef,
         $progress,
         $test_id,
-        $TEST_RUNNING,
+        $JOB_RUNNING,
         $progress,
     );
     if ( $rows_affected == 0 ) {
@@ -440,7 +440,7 @@ Returns a hashref with the following keys:
 
 =item state
 
-One of the state constants documented in L</TEST LIFECYCLE>.
+One of the state constants documented in L</JOB LIFECYCLE>.
 
 =item progress
 
@@ -507,12 +507,12 @@ sub job_status {
 
 =head2 set_test_completed
 
-Transition a test from the C<running> state to a terminal state.
+Transition a job (test) from the C<running> state to a terminal state.
 
-    $db->set_test_completed( $test_id, [$state] );
+    $db->set_test_completed( $job_id, [$state] );
 
 C<$state> is optional and defaults to C<completed>.
-It must be one of the terminal states documented in L</TEST LIFECYCLE>
+It must be one of the terminal states documented in L</JOB LIFECYCLE>
 (C<completed>, C<cancelled> or C<crashed>).
 
 In the database the test is updated with C<progress> set to 100, the given
@@ -539,17 +539,17 @@ an error occurs in the database interface
 =cut
 
 sub set_test_completed {
-    my ( $self, $test_id, $state ) = @_;
+    my ( $self, $job_id, $state ) = @_;
 
-    $state //= $TEST_COMPLETED;
+    $state //= $JOB_COMPLETED;
 
-    unless ( grep { $_ eq $state } ( $TEST_COMPLETED, $TEST_CANCELLED, $TEST_CRASHED ) ) {
+    unless ( grep { $_ eq $state } ( $JOB_COMPLETED, $JOB_CANCELLED, $JOB_CRASHED ) ) {
         die Zonemaster::Backend::Error::Internal->new( reason => 'invalid terminal state', );
     }
 
-    my $current_state = $self->job_status( $test_id )->{state};
+    my $current_state = $self->job_status( $job_id )->{state};
 
-    if ( $current_state ne $TEST_RUNNING ) {
+    if ( $current_state ne $JOB_RUNNING ) {
         die Zonemaster::Backend::Error::Internal->new( reason => 'illegal transition to terminal state (completed/cancelled/crashed)' );
     }
 
@@ -565,8 +565,8 @@ sub set_test_completed {
         undef,
         $state,
         $self->format_time( time() ),
-        $test_id,
-        $TEST_RUNNING,
+        $job_id,
+        $JOB_RUNNING,
     );
 
     if ( $rows_affected == 0 ) {
@@ -786,7 +786,7 @@ sub get_test_request {
                     LIMIT 1
                 ],
                 undef,
-                $TEST_WAITING,
+                $JOB_WAITING,
                 $queue_label,
             );
         }
@@ -802,7 +802,7 @@ sub get_test_request {
                     LIMIT 1
                 ],
                 undef,
-                $TEST_WAITING,
+                $JOB_WAITING,
             );
         }
 
@@ -849,10 +849,10 @@ sub claim_test {
               AND state = ?
         ],
         undef,
-        $TEST_RUNNING,
+        $JOB_RUNNING,
         $self->format_time( time() ),
         $test_id,
-        $TEST_WAITING,
+        $JOB_WAITING,
     );
 
     return $rows_affected == 1;
@@ -915,11 +915,11 @@ sub batch_status {
     $sth1->execute( $batch_id );
 
     while ( my $h = $sth1->fetchrow_hashref ) {
-        if ( $h->{state} eq $TEST_WAITING ) {
+        if ( $h->{state} eq $JOB_WAITING ) {
             $result{waiting_count}++;
             push( @{ $result{waiting_tests} }, $h->{hash_id} ) if $test_params->{list_waiting_tests};
         }
-        elsif ( $h->{state} eq $TEST_RUNNING ) {
+        elsif ( $h->{state} eq $JOB_RUNNING ) {
             $result{running_count}++;
             push( @{ $result{running_tests} }, $h->{hash_id} ) if $test_params->{list_running_tests};
         }
@@ -935,7 +935,7 @@ sub batch_status {
 =head2 process_unfinished_tests
 
 Transition running tests in the specified queue that have exceeded
-C<$test_run_timeout> seconds of execution to C<$TEST_CANCELLED>.
+C<$test_run_timeout> seconds of execution to C<$JOB_CANCELLED>.
 
 Append a C<BACKEND_TEST_AGENT:UNABLE_TO_FINISH_TEST> log entry to each affected
 test.
@@ -963,7 +963,7 @@ sub process_unfinished_tests {
         }
     );
     while ( my $h = $sth1->fetchrow_hashref ) {
-        $self->force_end_test( $h->{hash_id}, $msg, $TEST_CANCELLED );
+        $self->force_end_test( $h->{hash_id}, $msg, $JOB_CANCELLED );
     }
 }
 
@@ -986,7 +986,7 @@ sub select_unfinished_tests {
             AND queue = ?" );
         $sth->execute(    #
             $self->format_time( time() - $test_run_timeout ),
-            $TEST_RUNNING,
+            $JOB_RUNNING,
             $queue_label,
         );
         return $sth;
@@ -999,7 +999,7 @@ sub select_unfinished_tests {
             AND state = ?" );
         $sth->execute(    #
             $self->format_time( time() - $test_run_timeout ),
-            $TEST_RUNNING,
+            $JOB_RUNNING,
         );
         return $sth;
     }
@@ -1008,7 +1008,7 @@ sub select_unfinished_tests {
 =head2 force_end_test($hash_id, $msg)
 
 Store the L<Zonemaster::Engine::Logger::Entry> $msg log entry into the database
-and mark test with $hash_id as completed / cancelled / crashed.
+and mark job (test) with $hash_id as completed / cancelled / crashed.
 
 =cut
 
@@ -1021,7 +1021,7 @@ sub force_end_test {
 
 =head2 process_dead_test
 
-Transition the specified test from C<$TEST_RUNNING> to C<$TEST_CRASHED> and
+Transition the specified job (test) from C<$JOB_RUNNING> to C<$JOB_CRASHED> and
 append a C<BACKEND_TEST_AGENT:TEST_DIED> log entry.
 
     $db->process_dead_test($hash_id);
@@ -1040,7 +1040,7 @@ sub process_dead_test {
             timestamp => $self->get_relative_start_time( $hash_id )
         }
     );
-    $self->force_end_test( $hash_id, $msg, $TEST_CRASHED );
+    $self->force_end_test( $hash_id, $msg, $JOB_CRASHED );
 }
 
 # Converts the domain to lowercase and if the domain is not the root ('.')

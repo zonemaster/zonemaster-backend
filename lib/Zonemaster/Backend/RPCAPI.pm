@@ -18,7 +18,7 @@ use Log::Any           qw( $log );
 use Mojo::JSON::Pointer;
 use POSIX                   qw( setlocale );
 use Scalar::Util            qw( blessed );
-use Zonemaster::Backend::DB qw( $TEST_WAITING $TEST_RUNNING $TEST_COMPLETED $TEST_CANCELLED $TEST_CRASHED );
+use Zonemaster::Backend::DB qw( $JOB_WAITING $JOB_RUNNING $JOB_COMPLETED $JOB_CANCELLED $JOB_CRASHED );
 use Zonemaster::Backend::Errors;
 use Zonemaster::Backend::TLD_URL;
 use Zonemaster::Backend::Translator;
@@ -385,14 +385,14 @@ sub job_status {
             created_at => $href->{created_at},
         };
 
-        if ( $href->{state} ne $TEST_WAITING ) {
+        if ( $href->{state} ne $JOB_WAITING ) {
             $result->{started_at} = $href->{started_at};
             $result->{progress}   = $href->{progress};
         }
 
-        if (   $href->{state} eq $TEST_COMPLETED
-            || $href->{state} eq $TEST_CANCELLED
-            || $href->{state} eq $TEST_CRASHED )
+        if (   $href->{state} eq $JOB_COMPLETED
+            || $href->{state} eq $JOB_CANCELLED
+            || $href->{state} eq $JOB_CRASHED )
         {
             $result->{ended_at} = $href->{ended_at};
         }

@@ -32,7 +32,7 @@ use TestUtil;
 
 use Zonemaster::Engine;
 use Zonemaster::Backend::Config;
-use Zonemaster::Backend::DB qw( $TEST_WAITING $TEST_RUNNING $TEST_COMPLETED $TEST_CANCELLED $TEST_CRASHED);
+use Zonemaster::Backend::DB qw( $JOB_WAITING $JOB_RUNNING $JOB_COMPLETED $JOB_CANCELLED $JOB_CRASHED);
 
 sub advance_time {
     my ( $delta ) = @_;
@@ -76,22 +76,22 @@ sub count_died_messages {
 }
 
 sub assert_state_timestamps {
-    my ( $db, $test_id, $state ) = @_;
-    my $result = $db->select_test_results( $test_id );
+    my ( $db, $job_id, $state ) = @_;
+    my $result = $db->select_test_results( $job_id );
 
-    ok defined $result->{created_at}, "$state test has a creation timestamp";
+    ok defined $result->{created_at}, "$state job has a creation timestamp";
 
-    if ( $state eq $TEST_WAITING ) {
-        ok !defined $result->{started_at}, "Waiting test has no start timestamp";
-        ok !defined $result->{ended_at},   "Waiting test has no end timestamp";
+    if ( $state eq $JOB_WAITING ) {
+        ok !defined $result->{started_at}, "Waiting job has no start timestamp";
+        ok !defined $result->{ended_at},   "Waiting job has no end timestamp";
     }
-    elsif ( $state eq $TEST_RUNNING ) {
-        ok defined $result->{started_at}, "Running test has a start timestamp";
-        ok !defined $result->{ended_at},  "Running test has no end timestamp";
+    elsif ( $state eq $JOB_RUNNING ) {
+        ok defined $result->{started_at}, "Running job has a start timestamp";
+        ok !defined $result->{ended_at},  "Running job has no end timestamp";
     }
     else {
-        ok defined $result->{started_at}, "Terminal $state test has a start timestamp";
-        ok defined $result->{ended_at},   "Terminal $state test has an end timestamp";
+        ok defined $result->{started_at}, "Terminal $state job has a start timestamp";
+        ok defined $result->{ended_at},   "Terminal $state job has an end timestamp";
     }
 }
 
@@ -103,39 +103,39 @@ subtest 'Everything but Test::NoWarnings' => sub {
             my $testid1 = $db->create_new_test( "1.transition.test", {}, 10 );
             is ref $testid1, '', "create_new_test should return 'testid' scalar";
             my $cur_status = $db->job_status( $testid1 );
-            is $cur_status->{state}, $TEST_WAITING, "New test starts out in 'waiting' state.";
-            assert_state_timestamps( $db, $testid1, $TEST_WAITING );
+            is $cur_status->{state}, $JOB_WAITING, "New test starts out in 'waiting' state.";
+            assert_state_timestamps( $db, $testid1, $JOB_WAITING );
 
             my @cases = (
                 {
-                    old_state  => $TEST_WAITING,
+                    old_state  => $JOB_WAITING,
                     transition => ['set_test_completed'],
                     throws     => qr/illegal transition/,
                 },
                 {
-                    old_state  => $TEST_WAITING,
+                    old_state  => $JOB_WAITING,
                     transition => ['claim_test'],
                     returns    => 1,                # true
-                    new_state  => $TEST_RUNNING,
+                    new_state  => $JOB_RUNNING,
                 },
                 {
-                    old_state  => $TEST_RUNNING,
+                    old_state  => $JOB_RUNNING,
                     transition => ['claim_test'],
                     returns    => '',               # false
                 },
                 {
-                    old_state  => $TEST_RUNNING,
+                    old_state  => $JOB_RUNNING,
                     transition => ['set_test_completed'],
                     returns    => '',
-                    new_state  => $TEST_COMPLETED,
+                    new_state  => $JOB_COMPLETED,
                 },
                 {
-                    old_state  => $TEST_COMPLETED,
+                    old_state  => $JOB_COMPLETED,
                     transition => ['claim_test'],
-                    returns    => '',                #false
+                    returns    => '',               #false
                 },
                 {
-                    old_state  => $TEST_COMPLETED,
+                    old_state  => $JOB_COMPLETED,
                     transition => ['set_test_completed'],
                     throws     => qr/illegal transition/,
                 },
@@ -188,8 +188,8 @@ subtest 'Everything but Test::NoWarnings' => sub {
             {
                 $db->claim_test( $testid1 );
                 my $cur_status = $db->job_status( $testid1 );
-                is $cur_status->{state},    $TEST_RUNNING, "Claimed test should be in 'running' state.";
-                is $cur_status->{progress}, 1,             "Progress should be 1 entering the 'running' state.";
+                is $cur_status->{state},    $JOB_RUNNING, "Claimed job should be in 'running' state.";
+                is $cur_status->{progress}, 1,            "Progress should be 1 entering the 'running' state.";
             }
 
             {
@@ -215,14 +215,14 @@ subtest 'Everything but Test::NoWarnings' => sub {
             {
                 is $db->test_progress( $testid1, 100 ), 99, "Setting progress to 100 should succeed, but actual clamped value is returned,";
                 my $cur_status = $db->job_status( $testid1 );
-                is $cur_status->{progress}, 99,            "and it should persist at the clamped value.";
-                is $cur_status->{state},    $TEST_RUNNING, "Progress updates should not leave the 'running' state.";
+                is $cur_status->{progress}, 99,           "and it should persist at the clamped value.";
+                is $cur_status->{state},    $JOB_RUNNING, "Progress updates should not leave the 'running' state.";
             }
 
             {
                 $db->set_test_completed( $testid1 );
                 my $cur_status = $db->job_status( $testid1 );
-                is $cur_status->{state}, $TEST_COMPLETED, "Stored results should put the test in 'completed' state.";
+                is $cur_status->{state}, $JOB_COMPLETED, "Stored results should put the test in 'completed' state.";
                 throws_ok { $db->test_progress( $testid1, 100 ) } qr/illegal update/, "Setting progress should throw an exception in 'completed' state.";
             }
         };
@@ -260,12 +260,12 @@ subtest 'Everything but Test::NoWarnings' => sub {
 
             my $status3 = $db->job_status( $testid3 );
             my $status2 = $db->job_status( $testid2 );
-            is $status3->{progress}, 1,               'leave test alone AT its timeout';
-            is $status2->{progress}, 100,             'terminate test AFTER its timeout';
-            is $status3->{state},    $TEST_RUNNING,   'test at timeout remains running';
-            is $status2->{state},    $TEST_CANCELLED, 'test after timeout is cancelled';
-            assert_state_timestamps( $db, $testid3, $TEST_RUNNING );
-            assert_state_timestamps( $db, $testid2, $TEST_CANCELLED );
+            is $status3->{progress}, 1,              'leave test alone AT its timeout';
+            is $status2->{progress}, 100,            'terminate test AFTER its timeout';
+            is $status3->{state},    $JOB_RUNNING,   'test at timeout remains running';
+            is $status2->{state},    $JOB_CANCELLED, 'test after timeout is cancelled';
+            assert_state_timestamps( $db, $testid3, $JOB_RUNNING );
+            assert_state_timestamps( $db, $testid2, $JOB_CANCELLED );
 
             is count_cancellation_messages( $db->test_results( $testid3 ) ), 0, 'no cancellation message present AT timeout';
             is count_cancellation_messages( $db->test_results( $testid2 ) ), 1, 'one cancellation message present AFTER timeout';
@@ -278,9 +278,9 @@ subtest 'Everything but Test::NoWarnings' => sub {
             $db->process_dead_test( $testid4 );
 
             my $status = $db->job_status( $testid4 );
-            is $status->{progress}, 100,           'terminates test';
-            is $status->{state},    $TEST_CRASHED, 'terminated test is marked as crashed';
-            assert_state_timestamps( $db, $testid4, $TEST_CRASHED );
+            is $status->{progress}, 100,          'terminates test';
+            is $status->{state},    $JOB_CRASHED, 'terminated test is marked as crashed';
+            assert_state_timestamps( $db, $testid4, $JOB_CRASHED );
 
             is count_died_messages( $db->test_results( $testid4 ) ), 1, 'one died message present after crash';
         };

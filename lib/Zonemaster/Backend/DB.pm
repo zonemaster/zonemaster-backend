@@ -495,7 +495,7 @@ sub job_status {
     );
 
     if ( !defined $href ) {
-        die Zonemaster::Backend::Error::Internal->new( reason => 'job not found' );
+        die Zonemaster::Backend::Error::ResourceNotFound->new( data => { job_id => $job_id } );
     }
 
     $href->{created_at} = $self->to_iso8601( $href->{created_at} );

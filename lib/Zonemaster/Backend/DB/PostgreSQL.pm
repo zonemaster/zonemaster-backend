@@ -164,7 +164,8 @@ sub create_schema {
         q{
           CREATE TABLE IF NOT EXISTS batch_jobs (
                 id serial PRIMARY KEY,
-                hash_batch_id VARCHAR(18) NOT NULL,
+                hash_batch_id VARCHAR(18) NOT NULL
+                    CHECK (hash_batch_id COLLATE "C" ~ '^B-[a-f0-9]{16}$'),
                 username varchar(50) NOT NULL,
                 created_at TIMESTAMP NOT NULL,
 
@@ -175,10 +176,6 @@ sub create_schema {
         reason => "PostgreSQL error, could not create 'batch_jobs' table",
         data => $dbh->errstr()
         );
-    # To check data enterned into hash_batch_id, ChatGPT suggests
-                # hash_batch_id VARCHAR(18) NOT NULL
-                #     CHECK (hash_batch_id COLLATE "C" ~ '^B-[a-f0-9]{16}$'),
-
 
     ####################################################################
     # USERS

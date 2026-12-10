@@ -185,7 +185,9 @@ sub create_schema {
         q{
           CREATE TABLE IF NOT EXISTS batch_jobs (
             id integer AUTO_INCREMENT PRIMARY KEY,
-            hash_batch_id VARCHAR(18),
+            hash_batch_id VARCHAR(18)
+                CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+                CHECK (hash_batch_id REGEXP '^B-[a-f0-9]{16}$'),
             username character varying(50) NOT NULL,
             created_at DATETIME NOT NULL,
 
@@ -196,11 +198,6 @@ sub create_schema {
          reason => "MySQL error, could not create 'batch_jobs' table",
          data => $dbh->errstr()
         );
-
-    # To check data enterned into hash_batch_id, ChatGPT suggests
-            # hash_batch_id VARCHAR(18)
-            #     CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-            #     CHECK (hash_batch_id REGEXP '^B-[a-f0-9]{16}$'),
 
     ####################################################################
     # USERS

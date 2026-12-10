@@ -163,7 +163,12 @@ sub create_schema {
         q{
           CREATE TABLE IF NOT EXISTS batch_jobs (
                  id integer PRIMARY KEY,
-                 hash_batch_id VARCHAR(18) NOT NULL,
+                 hash_batch_id VARCHAR(18) NOT NULL
+                    CHECK (
+                    length(hash_batch_id) = 18
+                    AND hash_batch_id GLOB 'B-*'
+                    AND substr(hash_batch_id, 3) NOT GLOB '*[^a-f0-9]*'
+                 ),
                  username character varying(50) NOT NULL,
                  created_at DATETIME NOT NULL,
 
@@ -174,14 +179,6 @@ sub create_schema {
         reason => "SQLite error, could not create 'batch_jobs' table",
         data => $dbh->errstr()
         );
-
-    # To check data enterned into hash_batch_id, ChatGPT suggests
-                 #     hash_batch_id VARCHAR(18) NOT NULL
-                 # CHECK (
-                 #    length(hash_batch_id) = 18
-                 #    AND hash_batch_id GLOB 'B-*'
-                 #    AND substr(hash_batch_id, 3) NOT GLOB '*[^a-f0-9]*'
-                 # ),
 
     ####################################################################
     # USERS

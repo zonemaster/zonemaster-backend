@@ -53,6 +53,7 @@ recommends 'DBD::SQLite' => 1.66;
 
 install_share;
 
+install_script 'configure_preset_profiles.sh';
 install_script 'zonemaster_backend_rpcapi.psgi';
 install_script 'zonemaster_backend_testagent';
 install_script 'zmtest';

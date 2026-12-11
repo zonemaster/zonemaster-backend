@@ -338,17 +338,13 @@ sub parse {
             $obj->_set_RPCAPI_enable_batch_create( $value );
         }
     }
-
-    {
-        my @values = $ini->val( 'RPCAPI', 'batch_api_key' );
-        if ( @values ) {
-            $ini->delval( 'RPCAPI', 'batch_api_key' );
-            $obj->_set_RPCAPI_batch_api_key( \@values );
-        }
+    if ( my @values = $ini->val( 'RPCAPI', 'batch_api_key' ) ) {
+        $ini->delval( 'RPCAPI', 'batch_api_key' );
+        $obj->_set_RPCAPI_batch_api_key( \@values );
     }
+
     if ( defined( my $value = $get_and_clear->( 'RPCAPI', 'max_anonymous_batch_size' ) ) ) {
         $obj->_set_RPCAPI_max_anonymous_batch_size( $value );
-
     }
 
     if ( defined( my $value = $get_and_clear->( 'LANGUAGE', 'locale' ) ) ) {

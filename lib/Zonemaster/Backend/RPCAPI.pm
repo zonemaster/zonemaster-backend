@@ -749,6 +749,8 @@ $json_schemas{batch_create} = {
     properties           => {
         batch_api_key => {
             type         => "string",
+            maxLength    => 64,
+            minLength    => 10,
         },
         domains  => {
             type            => "array",
@@ -783,7 +785,7 @@ $json_schemas{batch_create} = {
 sub batch_create {
     my ( $self, $params ) = @_;
 
-    my $confapikeys = $self->{config}->RPCAPI_batch_api_key; # Hash ref
+    my $confapikeys = $self->{config}->RPCAPI_batch_api_key; # Array ref
     my $maxsize = $self->{config}->RPCAPI_max_anonymous_batch_size;
 
     my $drop_create_index = 1; # Default setting, unset for anonymous batches.

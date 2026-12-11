@@ -478,33 +478,6 @@ sub set_test_completed {
     }
 }
 
-=head2 batch_id_from_hash_batch_id
-
-Returns the plain batch ID from the hash batch ID.
-=cut
-
-sub batch_id_from_hash_batch_id {
-    my ( $self, $hash_batch_id) =@_;
-
-    my $dbh = $self->dbh;
-    my ( $id ) = $dbh->selectrow_array(
-        q[
-            SELECT id
-            FROM batch_jobs
-            WHERE hash_batch_id = ?
-        ],
-        undef,
-        $hash_batch_id
-    );
-
-    die Zonemaster::Backend::Error::ResourceNotFound->new(
-        message => "Batch ID not found",
-        data => { hash_batch_id => $hash_batch_id } )
-        unless defined $id;
-
-    return $id;
-}
-
 
 sub select_test_results {
     my ( $self, $test_id ) = @_;
@@ -646,7 +619,7 @@ sub get_test_history {
 
 =head2 create_new_batch_job
 
-Create a batch and resturns Batch ID and Hash Batch ID
+Create a batch and returns Batch ID and Hash Batch ID
 
 =cut
 
@@ -678,14 +651,15 @@ sub user_authorized {
     return $id;
 }
 
-=head2 batch_exists_in_db
+=head2 get_batch_id_from_db
 
-Verify that given Batch ID or Hash Batch ID exists in the table. Support for
-Batch ID is deprecated to be removed in v2027.1.
+Return Batch ID (integer) from "batch_job" table given Batch ID or Hash Batch.
+Support for Batch ID in the query is deprecated to be removed in v2027.1. It
+will continue to be returned.
 
 =cut
 
-sub batch_exists_in_db {
+sub get_batch_id_from_db {
     my ( $self, $batchid ) = @_;
 
     my $dbh = $self->dbh;
@@ -841,25 +815,19 @@ sub batch_status {
 
     my $batchid = $test_params->{batch_id}; # Either Batch ID or Hash Batch ID.
 
+    my ($id) = $self->get_batch_id_from_db( $batchid );
+
     die Zonemaster::Backend::Error::ResourceNotFound->new(
-        message => "Unknown batch",
+        message => "Unknown batch ID",
         data => { batch_id => $batchid } )
-        unless defined $self->batch_exists_in_db( $batchid );
+        unless defined $id;
 
     my $dbh = $self->dbh;
-    my $id;
 
     my %result;
     $result{waiting_count}  = 0;
     $result{running_count}  = 0;
     $result{finished_count} = 0;
-
-
-    if ( $batchid =~ /^B-/ ) {
-        ( $id ) = $self->batch_id_from_hash_batch_id( $batchid );
-    } else {
-        $id = $batchid;
-    }
 
     my $query = "
         SELECT hash_id, progress

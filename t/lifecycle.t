@@ -186,6 +186,12 @@ subtest 'Everything but Test::NoWarnings' => sub {
             throws_ok { $db->test_progress( $testid1, 1 ) } qr/illegal update/, "Setting progress should throw an exception in 'waiting' state.";
 
             {
+                my $cur_status = $db->job_status( $testid1 );
+                is $cur_status->{state},    $JOB_WAITING, "Created job should be in 'waiting' state.";
+                is $cur_status->{progress}, 0,            "Progress should be 0 entering the 'waiting' state.";
+            }
+
+            {
                 $db->claim_test( $testid1 );
                 my $cur_status = $db->job_status( $testid1 );
                 is $cur_status->{state},    $JOB_RUNNING, "Claimed job should be in 'running' state.";

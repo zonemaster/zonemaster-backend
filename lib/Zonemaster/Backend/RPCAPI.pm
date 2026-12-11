@@ -383,11 +383,11 @@ sub job_status {
         $result = {
             state      => $href->{state},
             created_at => $href->{created_at},
+            progress   => $href->{progress},
         };
 
         if ( $href->{state} ne $JOB_WAITING ) {
             $result->{started_at} = $href->{started_at};
-            $result->{progress}   = $href->{progress};
         }
 
         if (   $href->{state} eq $JOB_COMPLETED

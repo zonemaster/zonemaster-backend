@@ -122,6 +122,20 @@ sub cmd_profile_names {
 }
 
 
+=head2 cmd_conf_max_anonymous_batch_size
+
+ zmb [GLOBAL OPTIONS] conf_max_anonymous_batch_size
+
+=cut
+
+sub cmd_conf_max_anonymous_batch_size {
+    return to_jsonrpc(
+        id     => 1,
+        method => 'conf_max_anonymous_batch_size',
+    );
+}
+
+
 =head2 get_language_tags
 
  zmb [GLOBAL OPTIONS] get_language_tags
@@ -255,8 +269,6 @@ sub cmd_start_domain_test {
         params => \%params,
     );
 }
-
-
 
 
 =head2 test_progress
@@ -403,13 +415,16 @@ sub cmd_get_test_history {
 }
 
 
-=head2 add_api_user
+=head2 add_api_user (deprecated)
 
  zmb [GLOBAL OPTIONS] add_api_user [OPTIONS]
 
  Options:
    --username USERNAME
    --api-key API_KEY
+
+ Deprecated to be removed in Zonemaster release v2027.1. Use "Batch API Key"
+ in the ini file instead.
 
 =cut
 
@@ -435,9 +450,12 @@ sub cmd_add_api_user {
 }
 
 
-=head2 add_batch_job
+=head2 add_batch_job (deprecated)
 
  zmb [GLOBAL OPTIONS] add_batch_job [OPTIONS]
+
+ Deprecated to be removed in Zonemaster release v2027.1. Use "batch_create"
+ instead.
 
  Options:
     --username USERNAME
@@ -584,12 +602,159 @@ sub cmd_add_batch_job {
     );
 }
 
+=head2 batch_create
+
+ zmb [GLOBAL OPTIONS] batch_create [OPTIONS]
+
+ Options:
+    --batch-api-key BATCH_API_KEY
+    --domain DOMAIN_NAME
+    --ipv4 true|false|null
+    --ipv6 true|false|null
+    --nameserver DOMAIN_NAME:IP_ADDRESS
+    --nameserver DOMAIN_NAME  # Trailing colon is optional when not specifing IP_ADDRESS
+    --ds-info DS_INFO
+    --client-id CLIENT_ID
+    --client-version CLIENT_VERSION
+    --profile PROFILE_NAME
+    --queue QUEUE
+    --file FILENAME
+
+ "--batch-api-key", optional. It is needed if the size of the
+    batch is larger than "max_anonymous_batch_size".
+ "--domain" is repeated for each domain to be tested.
+ "--nameserver" can be repeated for each name server.
+ "--ds-info" can be repeated for each DS record.
+
+ "--file" points at a file with a list of domain names
+    to test, one name per line. Lines starting with "#",
+    empty lines and lines with white space only are
+    ignored. Trailing white space is ignored.
+
+ "--file" and "--domain" can be combined. Domains specified
+    by any "--domain" are added before those specified in the
+    file, if any.
+
+ DS_INFO is a comma separated list of key-value pairs. The expected pairs are:
+
+    keytag=NON_NEGATIVE_INTEGER
+    algorithm=NON_NEGATIVE_INTEGER
+    digtype=NON_NEGATIVE_INTEGER
+    digest=HEX_STRING
+
+=cut
+
+sub cmd_batch_create {
+    my @opts = @_;
+
+    my $opt_batch_api_key;
+    my @opt_nameserver;
+    my @opt_domains;
+    my $opt_file;
+    my $opt_client_id;
+    my $opt_client_version;
+    my @opt_ds_info;
+    my $opt_ipv4;
+    my $opt_ipv6;
+    my $opt_profile;
+    my $opt_queue;
+    GetOptionsFromArray(
+        \@opts,
+        'batch-api-key|a=s'  => \$opt_batch_api_key,
+        'domain|d=s'         => \@opt_domains,
+        'nameserver|n=s'     => \@opt_nameserver,
+        'client-id=s'        => \$opt_client_id,
+        'client-version=s'   => \$opt_client_version,
+        'ds-info=s'          => \@opt_ds_info,
+        'ipv4=s'             => \$opt_ipv4,
+        'ipv6=s'             => \$opt_ipv6,
+        'profile=s'          => \$opt_profile,
+        'queue=s'            => \$opt_queue,
+        'file=s'             => \$opt_file,
+    ) or pod2usage( 2 );
+
+    if ($opt_file) {
+        open( my $fh, "<", $opt_file ) or die "Can't open < $opt_file: $!";
+        while( <$fh> ) {
+            chomp;
+            s/\s+$//;
+            s/^\s+//;
+            next if /^#/ or /^$/;
+            push( @opt_domains, decode_utf8( $_ ) );
+        };
+    };
+
+    my %params = ( domains => \@opt_domains );
+
+    $params{batch_api_key} = $opt_batch_api_key if $opt_batch_api_key;
+
+    if ( $opt_client_id ) {
+        $params{test_params}{client_id} = $opt_client_id;
+    }
+
+    if ( $opt_client_version ) {
+        $params{test_params}{client_version} = $opt_client_version;
+    }
+
+    if ( @opt_ds_info ) {
+        my @info_objects;
+        for my $property_value_pairs ( @opt_ds_info ) {
+            my %info_object;
+            for my $pair ( split /,/, $property_value_pairs ) {
+                my ( $property, $value ) = split /=/, $pair;
+                if ( $property =~ /^(?:keytag|algorithm|digtype)$/ ) {
+                    $value = 0 + $value;
+                }
+                $info_object{$property} = $value;
+            }
+            push @info_objects, \%info_object;
+        }
+        $params{test_params}{ds_info} = \@info_objects;
+    }
+
+    if ( @opt_nameserver ) {
+        my @nameserver_objects;
+        for my $domain_ip_pair ( @opt_nameserver ) {
+            my ( $domain, $ip ) = split /:/, $domain_ip_pair, 2;
+            $ip //= "";
+            push @nameserver_objects,
+              {
+                ns => $domain,
+                ip => $ip,
+              };
+        }
+        $params{test_params}{nameservers} = \@nameserver_objects;
+    }
+
+    if ( $opt_ipv4 ) {
+        $params{test_params}{ipv4} = json_tern( $opt_ipv4 );
+    }
+
+    if ( $opt_ipv6 ) {
+        $params{test_params}{ipv6} = json_tern( $opt_ipv6 );
+    }
+
+    if ( $opt_profile ) {
+        $params{test_params}{profile} = $opt_profile;
+    }
+
+    if ( $opt_queue ) {
+        $params{test_params}{queue} = $opt_queue;
+    }
+
+    return to_jsonrpc(
+        id     => 1,
+        method => 'batch_create',
+        params => \%params,
+    );
+}
+
 =head2 batch_status
 
  zmb [GLOBAL OPTIONS] batch_status [OPTIONS]
 
  Options:
-   --batch-id BATCH-ID|--bi BATCH-ID
+   --batch-id BATCH-ID|--bi BATCH-ID|--batch-id HASH-BATCH-ID|--bi HASH-BATCH-ID
    --list-waiting-tests true|false|null
    --list-running-tests true|false|null
    --list-finished-tests true|false|null
@@ -598,7 +763,9 @@ sub cmd_add_batch_job {
    --lr # Same as "--list-running-tests true"
    --lf # Same as "--list-finished-tests true"
 
-"--batch-id" is mandatory.
+"--batch-id" is mandatory. It can either be a "Batch ID" (integer) or
+"Hash Batch ID" (special string starting on "B-"). Use of "Batch ID" (integer)
+is deprecated to be removed in Zonemaster release v2027.1.
 
 The command provides the number of tests waiting to be run, tests running and
 test finished, respectively, for the batch.
@@ -639,7 +806,7 @@ sub cmd_batch_status {
     pod2usage( "'--lw' and '--list-waiting-test' must not be combined" )  if defined $opt_list_waiting_tests and $opt_lw;
     pod2usage( "'--lr' and '--list-running-test' must not be combined" )  if defined $opt_list_running_tests and $opt_lr;
     pod2usage( "'--lf' and '--list-finished-test' must not be combined" ) if defined $opt_list_finished_tests and $opt_lf;
-    
+
     my %params;
     $params{batch_id} = $opt_batch_id;
     $params{list_waiting_tests} = json_tern( $opt_list_waiting_tests ) if $opt_list_waiting_tests and json_tern( $opt_list_waiting_tests );
@@ -691,8 +858,6 @@ sub cmd_get_tld_url {
         params => \%params,
     );
 }
-
-
 
 
 sub show_commands {

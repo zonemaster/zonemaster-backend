@@ -365,7 +365,7 @@ sub recent_test_hash_id {
 
 Set the progress value of the job (test) associated with C<$test_id>.
 
-The given C<$progress> must a number in the range 0-100 inclusive.
+The given C<$progress> must be a number in the range 0-100 inclusive.
 
 C<$progress> is clamped to 1-99 inclusive.
 
@@ -671,7 +671,7 @@ sub get_test_history {
             created_at,
             undelegated
         FROM test_results
-        WHERE state IN('completed', 'cancelled', 'crashed') AND domain = ? AND ( ? IS NULL OR undelegated = ? )
+        WHERE state IN ( 'completed', 'cancelled', 'crashed' ) AND domain = ? AND ( ? IS NULL OR undelegated = ? )
         ORDER BY created_at DESC
         LIMIT ?
         OFFSET ?];

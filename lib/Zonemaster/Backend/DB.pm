@@ -62,61 +62,87 @@ has 'dbhandlepid' => (
     required => 0,
 );
 
+our @EXPORT_OK = qw(
+  $JOB_WAITING
+  $JOB_RUNNING
+  $JOB_COMPLETED
+  $JOB_CANCELLED
+  $JOB_CRASHED
+);
+
+=head1 CONSTANTS
+
 =head2 $REQUIRED_SCHEMA_VERSION
 
 A positive integer. The database schema version that this module is compatible with.
 
 =cut
 
-Readonly our $REQUIRED_SCHEMA_VERSION => 1;
+Readonly our $REQUIRED_SCHEMA_VERSION => 2;
 
-=head2 $TEST_WAITING
+=head1 JOB LIFECYCLE
 
-The test is waiting to be processed.
+A job (test) is always in exactly one of the following states.
+The corresponding constants can be imported from this module.
+
+The underlying database model, including state invariants, is described in
+L<Test Lifecycle Database Model|https://github.com/zonemaster/zonemaster-backend/blob/master/docs/job-lifecycle-database-model.md>.
+
+=head2 $JOB_WAITING
+
+The job (test) is waiting to be claimed by a worker.
+
+=head2 $JOB_RUNNING
+
+The job (test) has been claimed by a worker for processing.
+
+=head2 $JOB_COMPLETED
+
+The job (test) finished normally.
+
+=head2 $JOB_CANCELLED
+
+The job (test) was terminated because it exceeded the configured maximum execution
+time.
+
+=head2 $JOB_CRASHED
+
+The worker processing the job (test) terminated unexpectedly before the job finished.
 
 =cut
 
-Readonly our $TEST_WAITING => 'WAITING';
+# These values must match the corresponding states in the database schema.
+Readonly our $JOB_WAITING   => 'waiting';
+Readonly our $JOB_RUNNING   => 'running';
+Readonly our $JOB_COMPLETED => 'completed';
+Readonly our $JOB_CANCELLED => 'cancelled';
+Readonly our $JOB_CRASHED   => 'crashed';
 
-=head2 $TEST_RUNNING
+=head2 State transitions
 
-The test is currently being processed.
+Tests are created in the C<$JOB_WAITING> state by C<create_new_test()>.
 
-=cut
+L</claim_test> transitions a job (test) from C<$JOB_WAITING> to C<$JOB_RUNNING>.
 
-Readonly our $TEST_RUNNING => 'RUNNING';
+L</set_test_completed> transitions a job from C<$JOB_RUNNING> to one of
+the following terminal states:
 
-=head2 $TEST_COMPLETED
+=over 4
 
-The test was already processed.
+=item * C<$JOB_COMPLETED>
 
-This state encompasses all of the following:
+=item * C<$JOB_CANCELLED>
 
-=over 2
-
-=item
-
-The Zonemaster Engine test terminated normally.
-
-=item
-
-A critical error occurred while processing.
-
-=item
-
-The processing was cancelled because it took too long.
+=item * C<$JOB_CRASHED>
 
 =back
 
-=cut
+L</process_unfinished_tests> and L</process_dead_test> handle transitions
+to C<$JOB_CANCELLED> and C<$JOB_CRASHED>, respectively.
 
-Readonly our $TEST_COMPLETED => 'COMPLETED';
+No other state transitions are permitted.
 
-our @EXPORT_OK = qw(
-  $TEST_WAITING
-  $TEST_RUNNING
-  $TEST_COMPLETED
-);
+=head1 SUBROUTINES
 
 =head2 get_db_class
 
@@ -288,11 +314,12 @@ sub create_new_test {
                     created_at,
                     priority,
                     queue,
+                    state,
                     fingerprint,
                     params,
                     domain,
                     undelegated
-                ) VALUES (?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?)
             ],
             undef,
             $hash_id,
@@ -300,6 +327,7 @@ sub create_new_test {
             $self->format_time( time() ),
             $priority,
             $queue_label,
+            $JOB_WAITING,
             $fingerprint,
             $encoded_params,
             encode_utf8( $test_params->{domain} ),
@@ -335,12 +363,11 @@ sub recent_test_hash_id {
 
 =head2 test_progress( $test_id, $progress )
 
-Get/set the progress value of the test associated with C<$test_id>.
+Set the progress value of the job (test) associated with C<$test_id>.
 
-The given C<$progress> must be either C<undef> (when getting) or an number in
-the range 0-100 inclusive (when setting).
+The given C<$progress> must be a number in the range 0-100 inclusive.
 
-If defined, C<$progress> is clamped to 1-99 inclusive.
+C<$progress> is clamped to 1-99 inclusive.
 
 Dies when:
 
@@ -369,104 +396,177 @@ an error occurs in the database interface
 sub test_progress {
     my ( $self, $test_id, $progress ) = @_;
 
-    if ( defined $progress ) {
-        if ( $progress < 0 || 100 < $progress ) {
-            die Zonemaster::Backend::Error::Internal->new( reason => "progress out of range" );
-        }
-        elsif ( $progress < 1 ) {
-            $progress = 1;
-        }
-        elsif ( 99 < $progress ) {
-            $progress = 99;
-        }
+    if ( !defined $progress ) {
+        croak 'missing argument: $progress';
+    }
+    if ( $progress < 0 || 100 < $progress ) {
+        die Zonemaster::Backend::Error::Internal->new( reason => "progress out of range" );
+    }
+    elsif ( $progress < 1 ) {
+        $progress = 1;
+    }
+    elsif ( 99 < $progress ) {
+        $progress = 99;
+    }
 
-        my $rows_affected = $self->dbh->do(
-            q[
+    my $rows_affected = $self->dbh->do(
+        q[
                 UPDATE test_results
                 SET progress = ?
                 WHERE hash_id = ?
-                  AND 1 <= progress
+                  AND state = ?
                   AND progress <= ?
             ],
-            undef,
-            $progress,
-            $test_id,
-            $progress,
-        );
-        if ( $rows_affected == 0 ) {
-            die Zonemaster::Backend::Error::Internal->new( reason => 'job not found or illegal update' );
-        }
-
-        return $progress;
+        undef,
+        $progress,
+        $test_id,
+        $JOB_RUNNING,
+        $progress,
+    );
+    if ( $rows_affected == 0 ) {
+        die Zonemaster::Backend::Error::Internal->new( reason => 'job not found or illegal update' );
     }
 
-    my ( $result ) = $self->dbh->selectrow_array(
+    return $progress;
+}
+
+=head2 job_status( $job_id )
+
+Get the status of the job associated with C<$job_id>.
+
+Returns a hashref with the following keys:
+
+=over 2
+
+=item state
+
+One of the state constants documented in L</JOB LIFECYCLE>.
+
+=item progress
+
+An integer between 0 and 100, inclusive.
+
+=item created_at
+
+A UTC timestamp in ISO 8601 format.
+
+=item started_at
+
+A UTC timestamp in ISO 8601 format, or C<undef>.
+
+=item ended_at
+
+A UTC timestamp in ISO 8601 format, or C<undef>.
+
+=back
+
+Dies when:
+
+=over 2
+
+=item
+
+attempting to access a job that does not exist
+
+=item
+
+an error occurs in the database interface
+
+=back
+
+=cut
+
+sub job_status {
+    my ( $self, $job_id ) = @_;
+
+    my $href = $self->dbh->selectrow_hashref(
         q[
-            SELECT progress
+            SELECT
+                state,
+                progress,
+                created_at,
+                started_at,
+                ended_at
             FROM test_results
             WHERE hash_id = ?
         ],
         undef,
-        $test_id,
+        $job_id,
     );
-    if ( !defined $result ) {
-        die Zonemaster::Backend::Error::Internal->new( reason => 'job not found' );
+
+    if ( !defined $href ) {
+        die Zonemaster::Backend::Error::ResourceNotFound->new( data => { job_id => $job_id } );
     }
 
-    return $result;
+    $href->{created_at} = $self->to_iso8601( $href->{created_at} );
+    $href->{started_at} = $self->to_iso8601( $href->{started_at} ) if defined $href->{started_at};
+    $href->{ended_at}   = $self->to_iso8601( $href->{ended_at} )   if defined $href->{ended_at};
+
+    return $href;
 }
 
-sub test_state {
-    my ( $self, $test_id ) = @_;
+=head2 set_test_completed
 
-    my ( $progress ) = $self->dbh->selectrow_array(
-        q[
-            SELECT progress
-            FROM test_results
-            WHERE hash_id = ?
-        ],
-        undef,
-        $test_id,
-    );
-    if ( !defined $progress ) {
-        die Zonemaster::Backend::Error::Internal->new( reason => 'job not found' );
-    }
+Transition a job (test) from the C<running> state to a terminal state.
 
-    if ( $progress == 0 ) {
-        return $TEST_WAITING;
-    }
-    elsif ( 0 < $progress && $progress < 100 ) {
-        return $TEST_RUNNING;
-    }
-    elsif ( $progress == 100 ) {
-        return $TEST_COMPLETED;
-    }
-    else {
-        die Zonemaster::Backend::Error::Internal->new( reason => 'state could not be determined' );
-    }
-}
+    $db->set_test_completed( $job_id, [$state] );
+
+C<$state> is optional and defaults to C<completed>.
+It must be one of the terminal states documented in L</JOB LIFECYCLE>
+(C<completed>, C<cancelled> or C<crashed>).
+
+In the database the test is updated with C<progress> set to 100, the given
+C<state> and C<ended_at> set to the current time.
+
+Dies when:
+
+=over 2
+
+=item
+
+attempting to access a test that does not exist
+
+=item
+
+attempting to update a test that is not in the C<running> state
+
+=item
+
+an error occurs in the database interface
+
+=back
+
+=cut
 
 sub set_test_completed {
-    my ( $self, $test_id ) = @_;
+    my ( $self, $job_id, $state ) = @_;
 
-    my $current_state = $self->test_state( $test_id );
+    $state //= $JOB_COMPLETED;
 
-    if ( $current_state ne $TEST_RUNNING ) {
-        die Zonemaster::Backend::Error::Internal->new( reason => 'illegal transition to COMPLETED' );
+    unless ( grep { $_ eq $state } ( $JOB_COMPLETED, $JOB_CANCELLED, $JOB_CRASHED ) ) {
+        die Zonemaster::Backend::Error::Internal->new( reason => 'invalid terminal state', );
+    }
+
+    my $current_state = $self->job_status( $job_id )->{state};
+
+    if ( $current_state ne $JOB_RUNNING ) {
+        die Zonemaster::Backend::Error::Internal->new( reason => 'illegal transition to terminal state (completed/cancelled/crashed)' );
     }
 
     my $rows_affected = $self->dbh->do(
         q[
             UPDATE test_results
             SET progress = 100,
+                state = ?,
                 ended_at = ?
             WHERE hash_id = ?
-              AND 0 < progress
-              AND progress < 100
+              AND state = ?
         ],
         undef,
+        $state,
         $self->format_time( time() ),
-        $test_id,
+        $job_id,
+        $JOB_RUNNING,
     );
 
     if ( $rows_affected == 0 ) {
@@ -482,6 +582,8 @@ sub select_test_results {
             SELECT
                 hash_id,
                 created_at,
+                started_at,
+                ended_at,
                 params
             FROM test_results
             WHERE hash_id = ?
@@ -497,6 +599,8 @@ sub select_test_results {
       unless defined $result;
 
     $result->{created_at} = $self->to_iso8601( $result->{created_at} );
+    $result->{started_at} = $self->to_iso8601( $result->{started_at} ) if defined $result->{started_at};
+    $result->{ended_at}   = $self->to_iso8601( $result->{ended_at} )   if defined $result->{ended_at};
 
     return $result;
 }
@@ -567,7 +671,7 @@ sub get_test_history {
             created_at,
             undelegated
         FROM test_results
-        WHERE progress = 100 AND domain = ? AND ( ? IS NULL OR undelegated = ? )
+        WHERE state IN ( 'completed', 'cancelled', 'crashed' ) AND domain = ? AND ( ? IS NULL OR undelegated = ? )
         ORDER BY created_at DESC
         LIMIT ?
         OFFSET ?];
@@ -675,13 +779,14 @@ sub get_test_request {
                     SELECT hash_id,
                            batch_id
                     FROM test_results
-                    WHERE progress = 0
+                    WHERE state = ?
                       AND queue = ?
                     ORDER BY priority DESC,
                              id ASC
                     LIMIT 1
                 ],
                 undef,
+                $JOB_WAITING,
                 $queue_label,
             );
         }
@@ -691,11 +796,13 @@ sub get_test_request {
                     SELECT hash_id,
                            batch_id
                     FROM test_results
-                    WHERE progress = 0
+                    WHERE state = ?
                     ORDER BY priority DESC,
                              id ASC
                     LIMIT 1
                 ],
+                undef,
+                $JOB_WAITING,
             );
         }
 
@@ -713,9 +820,11 @@ sub get_test_request {
     }
 }
 
-=head2 claim_test( $test_id )
+=head2 claim_test
 
 Claim a test for processing.
+
+    my $ok = $db->claim_test( $test_id );
 
 Transitions a test from the "waiting" state to the "running" state.
 
@@ -734,13 +843,16 @@ sub claim_test {
         q[
             UPDATE test_results
             SET progress = 1,
+                state = ?,
                 started_at = ?
             WHERE hash_id = ?
-              AND progress = 0
+              AND state = ?
         ],
         undef,
+        $JOB_RUNNING,
         $self->format_time( time() ),
         $test_id,
+        $JOB_WAITING,
     );
 
     return $rows_affected == 1;
@@ -767,7 +879,10 @@ sub get_test_params {
 =head2 batch_status
 
 Returns number of tests per category (finished, running, waiting) for the given
-batch, provided as C<batch_id>.
+batch, provided as C<batch_id>. The categories are determined from the formal
+test state: C<waiting> and C<running> retain their respective categories, and
+all terminal states (C<completed>, C<cancelled> and C<crashed>) are counted as
+finished.
 
 If one or more of parameters C<list_running_tests>, C<list_finished_tests> or
 C<list_waiting_tests> are included with true value, the C<hash_id> values for
@@ -792,7 +907,7 @@ sub batch_status {
     $result{finished_count} = 0;
 
     my $query = "
-        SELECT hash_id, progress
+        SELECT hash_id, state
         FROM test_results
         WHERE batch_id=?";
 
@@ -800,28 +915,32 @@ sub batch_status {
     $sth1->execute( $batch_id );
 
     while ( my $h = $sth1->fetchrow_hashref ) {
-        if ( $h->{progress} eq '0' ) {
+        if ( $h->{state} eq $JOB_WAITING ) {
             $result{waiting_count}++;
             push( @{ $result{waiting_tests} }, $h->{hash_id} ) if $test_params->{list_waiting_tests};
         }
-        elsif ( $h->{progress} eq '100' ) {
-            $result{finished_count}++;
-            push( @{ $result{finished_tests} }, $h->{hash_id} ) if $test_params->{list_finished_tests};
-        }
-        else {
+        elsif ( $h->{state} eq $JOB_RUNNING ) {
             $result{running_count}++;
             push( @{ $result{running_tests} }, $h->{hash_id} ) if $test_params->{list_running_tests};
+        }
+        else {
+            $result{finished_count}++;
+            push( @{ $result{finished_tests} }, $h->{hash_id} ) if $test_params->{list_finished_tests};
         }
     }
 
     return \%result;
 }
 
-=head2 process_unfinished_tests($queue_label, $test_run_timeout)
+=head2 process_unfinished_tests
 
-Append a new log entry C<BACKEND_TEST_AGENT:UNABLE_TO_FINISH_TEST> to all the
-tests started more that $test_run_timeout seconds in the queue $queue_label.
-Then store the results in database.
+Transition running tests in the specified queue that have exceeded
+C<$test_run_timeout> seconds of execution to C<$JOB_CANCELLED>.
+
+Append a C<BACKEND_TEST_AGENT:UNABLE_TO_FINISH_TEST> log entry to each affected
+test.
+
+    $db->process_unfinished_tests($queue_label, $test_run_timeout);
 
 =cut
 
@@ -844,7 +963,7 @@ sub process_unfinished_tests {
         }
     );
     while ( my $h = $sth1->fetchrow_hashref ) {
-        $self->force_end_test( $h->{hash_id}, $msg );
+        $self->force_end_test( $h->{hash_id}, $msg, $JOB_CANCELLED );
     }
 }
 
@@ -863,11 +982,11 @@ sub select_unfinished_tests {
             SELECT hash_id, results
             FROM test_results
             WHERE started_at < ?
-            AND progress > 0
-            AND progress < 100
+            AND state = ?
             AND queue = ?" );
         $sth->execute(    #
             $self->format_time( time() - $test_run_timeout ),
+            $JOB_RUNNING,
             $queue_label,
         );
         return $sth;
@@ -877,10 +996,10 @@ sub select_unfinished_tests {
             SELECT hash_id, results
             FROM test_results
             WHERE started_at < ?
-            AND progress > 0
-            AND progress < 100" );
+            AND state = ?" );
         $sth->execute(    #
             $self->format_time( time() - $test_run_timeout ),
+            $JOB_RUNNING,
         );
         return $sth;
     }
@@ -889,21 +1008,23 @@ sub select_unfinished_tests {
 =head2 force_end_test($hash_id, $msg)
 
 Store the L<Zonemaster::Engine::Logger::Entry> $msg log entry into the database
-and mark test with $hash_id as COMPLETED.
+and mark job (test) with $hash_id as completed / cancelled / crashed.
 
 =cut
 
 sub force_end_test {
-    my ( $self, $hash_id, $msg ) = @_;
+    my ( $self, $hash_id, $msg, $state ) = @_;
 
     $self->add_result_entries( $hash_id, $msg );
-    $self->set_test_completed( $hash_id );
+    $self->set_test_completed( $hash_id, $state );
 }
 
-=head2 process_dead_test($hash_id)
+=head2 process_dead_test
 
-Store a new log entry C<BACKEND_TEST_AGENT:TEST_DIED> in database for the test
-with $hash_id.
+Transition the specified job (test) from C<$JOB_RUNNING> to C<$JOB_CRASHED> and
+append a C<BACKEND_TEST_AGENT:TEST_DIED> log entry.
+
+    $db->process_dead_test($hash_id);
 
 =cut
 
@@ -919,7 +1040,7 @@ sub process_dead_test {
             timestamp => $self->get_relative_start_time( $hash_id )
         }
     );
-    $self->force_end_test( $hash_id, $msg );
+    $self->force_end_test( $hash_id, $msg, $JOB_CRASHED );
 }
 
 # Converts the domain to lowercase and if the domain is not the root ('.')

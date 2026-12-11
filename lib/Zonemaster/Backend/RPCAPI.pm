@@ -16,8 +16,9 @@ use Locale::Messages   qw( LC_MESSAGES LC_ALL );
 use Locale::TextDomain qw( Zonemaster-Backend );
 use Log::Any           qw( $log );
 use Mojo::JSON::Pointer;
-use POSIX        qw( setlocale );
-use Scalar::Util qw( blessed );
+use POSIX                   qw( setlocale );
+use Scalar::Util            qw( blessed );
+use Zonemaster::Backend::DB qw( $JOB_WAITING $JOB_RUNNING $JOB_COMPLETED $JOB_CANCELLED $JOB_CRASHED );
 use Zonemaster::Backend::Errors;
 use Zonemaster::Backend::TLD_URL;
 use Zonemaster::Backend::Translator;
@@ -343,7 +344,7 @@ sub test_progress {
     my $result = 0;
     eval {
         my $test_id = $params->{test_id};
-        $result = $self->{db}->test_progress( $test_id );
+        $result = $self->{db}->job_status( $test_id )->{progress};
     };
     if ( $@ ) {
         handle_exception( $@ );
@@ -352,17 +353,54 @@ sub test_progress {
     return $result;
 }
 
-# Experimental
-$json_schemas{job_status} = joi->object->strict->props(    #
-    job_id => $zm_validator->test_id->required
-);
+=head2 job_status
+
+Returns a hash reference containing the job status:
+
+    {
+        "state"      => state,      # Present in all states
+        "created_at" => timestamp,  # Present in all states
+        "started_at" => timestamp,  # Present in running and terminal states
+        "ended_at"   => timestamp,  # Present in terminal states only
+        "progress"   => int         # Present in running and terminal states
+    }
+
+Fields that do not apply to the current state are omitted.
+
+=cut
+
+$json_schemas{job_status} = joi->object->strict->props( job_id => $zm_validator->test_id->required );
 
 sub job_status {
     my ( $self, $params ) = @_;
 
-    $params->{test_id} = delete $params->{job_id};
+    my $result;
+    eval {
+        my $job_id = $params->{job_id};
 
-    my $result = { progress => $self->test_progress( $params ) };
+        my $href = $self->{db}->job_status( $job_id );
+
+        $result = {
+            state      => $href->{state},
+            created_at => $href->{created_at},
+            progress   => $href->{progress},
+        };
+
+        if ( $href->{state} ne $JOB_WAITING ) {
+            $result->{started_at} = $href->{started_at};
+        }
+
+        if (   $href->{state} eq $JOB_COMPLETED
+            || $href->{state} eq $JOB_CANCELLED
+            || $href->{state} eq $JOB_CRASHED )
+        {
+            $result->{ended_at} = $href->{ended_at};
+        }
+    };
+    if ( $@ ) {
+        handle_exception( $@ );
+    }
+
     return $result;
 }
 
@@ -846,7 +884,7 @@ sub jsonrpc_validate {
     }
 
     my $method_schema = $json_schemas{ $jsonrpc_request->{method} };
-    if ( blessed $method_schema) {
+    if ( blessed $method_schema ) {
         $method_schema = $method_schema->compile;
     }
 
@@ -889,7 +927,7 @@ sub validate_params {
 
     push @error_response, $self->_set_error_message_locale( $params );
 
-    if ( blessed $method_schema) {
+    if ( blessed $method_schema ) {
         $method_schema = $method_schema->compile;
     }
     my $jv = JSON::Validator::Schema::Draft7->new->coerce( 'booleans,numbers,strings' )->data( $method_schema );

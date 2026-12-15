@@ -286,18 +286,20 @@ sub drop_tables {
 
 sub add_batch_job {
     my ( $self, $params ) = @_;
-    my ( $batch_id);
+    my ( $batch_id );
 
     my $dbh = $self->dbh;
 
-    if ( $self->user_authorized( $params->{username}, $params->{api_key} ) ) {
-        ( $batch_id, undef ) = $self->create_new_batch_job( $params->{username} );
+    if ( $self->user_authorized( $dbh, $params->{username}, $params->{api_key} ) ) {
 
         my $test_params = $params->{test_params};
         my $priority    = $test_params->{priority};
         my $queue_label = $test_params->{queue};
 
         $dbh->{AutoCommit} = 0;
+
+        ( $batch_id, undef ) = $self->create_new_batch_job( $dbh, $params->{username} );
+
         eval {$dbh->do( "DROP INDEX test_results__hash_id ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__fingerprint ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__batch_id_progress ON test_results" );};
@@ -366,14 +368,13 @@ sub batch_create {
     # for anonymous mode.
 
     my $dbh = $self->dbh;
-
-    my ($batch_id, $hash_batch_id) = $self->create_new_batch_job();
-
     my $test_params = $params->{test_params};
     my $priority    = $test_params->{priority};
     my $queue_label = $test_params->{queue};
 
     $dbh->{AutoCommit} = 0;
+
+    my ($batch_id, $hash_batch_id) = $self->create_new_batch_job( $db );
 
     if ($drop_create_index) {
         eval {$dbh->do( "DROP INDEX test_results__hash_id ON test_results" );};

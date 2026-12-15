@@ -258,8 +258,7 @@ sub add_batch_job {
 
     my $dbh = $self->dbh;
 
-    if ( $self->user_authorized( $params->{username}, $params->{api_key} ) ) {
-        ( $batch_id, undef ) = $self->create_new_batch_job( $params->{username} );
+    if ( $self->user_authorized( $dbh, $params->{username}, $params->{api_key} ) ) {
 
         my $test_params = $params->{test_params};
         my $priority    = $test_params->{priority};
@@ -268,6 +267,9 @@ sub add_batch_job {
         my $created_at = $self->format_time( time() );
 
         $dbh->begin_work();
+
+        ( $batch_id, undef ) = $self->create_new_batch_job( $dbh, $params->{username} );
+
         $dbh->do( "ALTER TABLE test_results DROP CONSTRAINT IF EXISTS test_results_pkey" );
         $dbh->do( "DROP INDEX IF EXISTS test_results__hash_id" );
         $dbh->do( "DROP INDEX IF EXISTS test_results__fingerprint" );
@@ -342,8 +344,6 @@ sub batch_create {
 
     my $dbh = $self->dbh;
 
-    my ($batch_id, $hash_batch_id) = $self->create_new_batch_job();
-
     my $test_params = $params->{test_params};
     my $priority    = $test_params->{priority};
     my $queue_label = $test_params->{queue};
@@ -351,6 +351,8 @@ sub batch_create {
     my $created_at = $self->format_time( time() );
 
     $dbh->begin_work();
+
+    my ($batch_id, $hash_batch_id) = $self->create_new_batch_job( $dbh );
 
     if ($drop_create_index) {
         $dbh->do( "ALTER TABLE test_results DROP CONSTRAINT IF EXISTS test_results_pkey" );

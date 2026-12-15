@@ -889,7 +889,7 @@ sub _set_RPCAPI_batch_api_key {
 
     for my $val ( @$values ) {
         untaint_batch_api_key( $val )    #
-          // die "Illegal batch_api_key in RPCAPI.batch_api_key: $val\n";
+          // die "Illegal batch_api_key in RPCAPI.batch_api_key.\n";
     }
 
     $self->{_RPCAPI_batch_api_key} = $values;

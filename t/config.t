@@ -131,6 +131,10 @@ subtest 'Everything but NoWarnings' => sub {
 
         is $config->RPCAPI_enable_add_api_user,  0,   'default: RPCAPI.enable_add_api_user';
         is $config->RPCAPI_enable_add_batch_job, 1,   'default: RPCAPI.enable_add_batch_job';
+        is $config->RPCAPI_enable_batch_create,  1,   'default: RPCAPI.enable_batch_create';
+        eq_or_diff { $config-RPCAPI_batch_api_key }, {  #
+        };
+        is $config->RPCAPI_max_anonymous_batch_size, 5, 'default: RPCAPI.max_anonymous_batch_size';
 
         is $config->TLD_URL_SETTINGS_enable_tld_url,                     1, 'TLD_URL_SETTINGS_enable_tld_url';
         is $config->TLD_URL_SETTINGS_lookup_timeout,                     3, 'TLD_URL_SETTINGS_lookup_timeout';
@@ -1044,7 +1048,6 @@ subtest 'Everything but NoWarnings' => sub {
             my $config = Zonemaster::Backend::Config->parse( $text );
             is $config->RPCAPI_enable_add_api_user,  0, 'default: RPCAPI.enable_add_api_user';
             is $config->RPCAPI_enable_add_batch_job, 1, 'default: RPCAPI.enable_add_batch_job';
-            is $config->RPCAPI_enable_batch_create,  1, 'default: RPCAPI.enable_batch_create';
         };
 
         subtest 'specifying stable and experimental parameters is forbidden' => sub {

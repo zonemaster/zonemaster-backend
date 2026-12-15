@@ -33,6 +33,16 @@ requires qw(
   is_unknown_table
 );
 
+=head2 batch_create
+
+Creates a new batch Batch ID (and Hash Batch ID), creates a job (test)
+for each associated domain name (an entry in the test_results table).
+The Batch ID is inserted in the entry for the job.
+
+The method is implemented in the database engine modules.
+
+=cut
+
 has 'data_source_name' => (
     is       => 'ro',
     isa      => 'Str',
@@ -728,13 +738,12 @@ Create a batch and returns Batch ID and Hash Batch ID
 =cut
 
 sub create_new_batch_job {
-    my ( $self, $username ) = @_;
+    my ( $self, $dbh, $username ) = @_;
 
-    my $now         = time();
+    my $now = time();
     my $new_hash_batch_id = 'B-' . substr(md5_hex($now.rand()), 0, 16);
     $username = 'NONAME' unless $username;
 
-    my $dbh = $self->dbh;
     $dbh->do( q[ INSERT INTO batch_jobs (hash_batch_id, username, created_at) VALUES (?,?,?) ],
         undef,
         $new_hash_batch_id,
@@ -748,9 +757,8 @@ sub create_new_batch_job {
 }
 
 sub user_authorized {
-    my ( $self, $user, $api_key ) = @_;
+    my ( $self, $dbh, $user, $api_key ) = @_;
 
-    my $dbh = $self->dbh;
     my ( $id ) = $dbh->selectrow_array( "SELECT id FROM users WHERE username = ? AND api_key = ?", undef, $user, $api_key );
 
     return $id;

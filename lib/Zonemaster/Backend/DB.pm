@@ -942,7 +942,7 @@ sub batch_status {
     my ($id) = $self->get_batch_id_from_db( $batchid );
 
     die Zonemaster::Backend::Error::ResourceNotFound->new(
-        message => "Unknown batch ID",
+        message => "Unknown batch",
         data => { batch_id => $batchid } )
         unless defined $id;
 

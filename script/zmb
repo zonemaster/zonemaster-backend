@@ -3,9 +3,9 @@ use strict;
 use warnings;
 use feature 'say';
 
-use Encode qw( decode_utf8 FB_CROAK );
+use Encode       qw( decode_utf8 FB_CROAK );
 use Getopt::Long qw( GetOptionsFromArray :config require_order );
-use JSON::PP qw( encode_json );
+use JSON::PP     qw( encode_json );
 use LWP::UserAgent;
 use Pod::Usage;
 
@@ -18,6 +18,15 @@ Zmb is meant to be pronounced I<Zimba>.
 =head1 SYNOPSIS
 
 zmb [GLOBAL OPTIONS] COMMAND [OPTIONS]
+
+=head1 DESCRIPTION
+
+B<zmb> provides a command-line interface to the Zonemaster RPC API daemon.
+
+The command-line syntax and its mapping to RPC requests are described here.
+For the semantics of RPC methods and their parameters, as well as return
+values and error conditions, see the
+L<RPCAPI Reference|https://doc.zonemaster.net/latest/using/backend/rpcapi-reference.html>.
 
 =head1 GLOBAL OPTIONS
 
@@ -42,14 +51,14 @@ sub main {
         'server=s' => \$opt_server,
     ) or pod2usage( 2 );
     if ( !@argv ) {
-        pod2usage( -verbose => 99, -sections => ['SYNOPSIS', 'GLOBAL OPTIONS'], -exitval => 'NOEXIT' );
+        pod2usage( -verbose => 99, -sections => [ 'SYNOPSIS', 'DESCRIPTION', 'GLOBAL OPTIONS' ], -exitval => 'NOEXIT' );
         show_commands();
         exit 1;
     }
     my $cmd = shift @argv;
     pod2usage( 1 ) if !defined $cmd;
     my $cmd_sub = \&{ "cmd_" . $cmd };
-    pod2usage( "'$cmd' is not a command" ) if !defined &$cmd_sub;
+    pod2usage( "'$cmd' is not a command" )                      if !defined &$cmd_sub;
     pod2usage( -verbose => 99, -sections => ["COMMANDS/$cmd"] ) if $opt_help;
 
     my $json = &$cmd_sub( @argv );
@@ -61,7 +70,6 @@ sub main {
         say $response;
     }
 }
-
 
 =head1 COMMANDS
 
@@ -76,7 +84,6 @@ Show the full manual page.
 sub cmd_man {
     pod2usage( -verbose => 2 );
 }
-
 
 =head2 non_existing_method
 
@@ -93,7 +100,6 @@ sub cmd_non_existing_method {
     );
 }
 
-
 =head2 version_info
 
  zmb [GLOBAL OPTIONS] version_info
@@ -106,7 +112,6 @@ sub cmd_version_info {
         method => 'version_info',
     );
 }
-
 
 =head2 profile_names
 
@@ -121,7 +126,6 @@ sub cmd_profile_names {
     );
 }
 
-
 =head2 get_language_tags
 
  zmb [GLOBAL OPTIONS] get_language_tags
@@ -134,7 +138,6 @@ sub cmd_get_language_tags {
         method => 'get_language_tags',
     );
 }
-
 
 =head2 start_domain_test
 
@@ -220,9 +223,10 @@ sub cmd_start_domain_test {
         my @nameserver_objects;
         for my $domain_ip_pair ( @opt_nameserver ) {
             my ( $domain, $ip ) = split /:/, $domain_ip_pair, 2;
-            if ($ip) {
+            if ( $ip ) {
                 push @nameserver_objects, { ns => $domain, ip => $ip };
-            } else {
+            }
+            else {
                 push @nameserver_objects, { ns => $domain };
             }
         }
@@ -256,9 +260,6 @@ sub cmd_start_domain_test {
     );
 }
 
-
-
-
 =head2 test_progress
 
  zmb [GLOBAL OPTIONS] test_progress [OPTIONS]
@@ -272,10 +273,8 @@ sub cmd_test_progress {
     my @opts = @_;
 
     my $opt_test_id;
-    GetOptionsFromArray(
-        \@opts,
-        'test-id|t=s' => \$opt_test_id,
-    ) or pod2usage( 2 );
+    GetOptionsFromArray( \@opts, 'test-id|t=s' => \$opt_test_id, )
+      or pod2usage( 2 );
 
     return to_jsonrpc(
         id     => 1,
@@ -285,7 +284,6 @@ sub cmd_test_progress {
         },
     );
 }
-
 
 =head2 get_test_params
 
@@ -372,7 +370,6 @@ sub cmd_get_test_results {
     );
 }
 
-
 =head2 get_test_history
 
  zmb [GLOBAL OPTIONS] get_test_history [OPTIONS]
@@ -394,10 +391,10 @@ sub cmd_get_test_history {
 
     GetOptionsFromArray(
         \@opts,
-        'domain|d=s'     => \$opt_domain,
-        'filter|n=s'     => \$opt_filter,
-        'offset|o=i'     => \$opt_offset,
-        'limit|l=i'      => \$opt_limit,
+        'domain|d=s' => \$opt_domain,
+        'filter|n=s' => \$opt_filter,
+        'offset|o=i' => \$opt_offset,
+        'limit|l=i'  => \$opt_limit,
     ) or pod2usage( 2 );
 
     my %params = (
@@ -427,7 +424,6 @@ sub cmd_get_test_history {
         params => \%params,
     );
 }
-
 
 =head2 add_api_user
 
@@ -459,7 +455,6 @@ sub cmd_add_api_user {
         },
     );
 }
-
 
 =head2 add_batch_job
 
@@ -533,21 +528,21 @@ sub cmd_add_batch_job {
         'file=s'           => \$opt_file,
     ) or pod2usage( 2 );
 
-    if ($opt_file) {
+    if ( $opt_file ) {
         open( my $fh, "<", $opt_file ) or die "Can't open < $opt_file: $!";
-        while( <$fh> ) {
+        while ( <$fh> ) {
             chomp;
             s/\s+$//;
             s/^\s+//;
             next if /^#/ or /^$/;
             push( @opt_domains, decode_utf8( $_ ) );
-        };
-    };
+        }
+    }
 
     my %params = ( domains => \@opt_domains );
 
     $params{username} = $opt_username;
-    $params{api_key} = $opt_api_key;
+    $params{api_key}  = $opt_api_key;
 
     if ( $opt_client_id ) {
         $params{test_params}{client_id} = $opt_client_id;
@@ -662,18 +657,18 @@ sub cmd_batch_status {
         'lf'                    => \$opt_lf,
     ) or pod2usage( 2 );
 
-    pod2usage( "'--lw' and '--list-waiting-test' must not be combined" )  if defined $opt_list_waiting_tests and $opt_lw;
-    pod2usage( "'--lr' and '--list-running-test' must not be combined" )  if defined $opt_list_running_tests and $opt_lr;
+    pod2usage( "'--lw' and '--list-waiting-test' must not be combined" )  if defined $opt_list_waiting_tests  and $opt_lw;
+    pod2usage( "'--lr' and '--list-running-test' must not be combined" )  if defined $opt_list_running_tests  and $opt_lr;
     pod2usage( "'--lf' and '--list-finished-test' must not be combined" ) if defined $opt_list_finished_tests and $opt_lf;
-    
+
     my %params;
-    $params{batch_id} = $opt_batch_id;
-    $params{list_waiting_tests} = json_tern( $opt_list_waiting_tests ) if $opt_list_waiting_tests and json_tern( $opt_list_waiting_tests );
-    $params{list_running_tests} = json_tern( $opt_list_running_tests ) if $opt_list_running_tests and json_tern( $opt_list_running_tests );
+    $params{batch_id}            = $opt_batch_id;
+    $params{list_waiting_tests}  = json_tern( $opt_list_waiting_tests )  if $opt_list_waiting_tests  and json_tern( $opt_list_waiting_tests );
+    $params{list_running_tests}  = json_tern( $opt_list_running_tests )  if $opt_list_running_tests  and json_tern( $opt_list_running_tests );
     $params{list_finished_tests} = json_tern( $opt_list_finished_tests ) if $opt_list_finished_tests and json_tern( $opt_list_finished_tests );
 
-    $params{list_waiting_tests} = JSON::PP::true if $opt_lw;
-    $params{list_running_tests} = JSON::PP::true if $opt_lr;
+    $params{list_waiting_tests}  = JSON::PP::true if $opt_lw;
+    $params{list_running_tests}  = JSON::PP::true if $opt_lr;
     $params{list_finished_tests} = JSON::PP::true if $opt_lf;
 
     return to_jsonrpc(
@@ -682,7 +677,6 @@ sub cmd_batch_status {
         params => \%params,
     );
 }
-
 
 =head2 get_tld_url
  zmb [GLOBAL OPTIONS] get_tld_url [OPTIONS]
@@ -703,10 +697,8 @@ sub cmd_get_tld_url {
 
     my $opt_domain_name;
 
-    GetOptionsFromArray(
-        \@opts,
-        'domain-name|d=s'         => \$opt_domain_name,
-    ) or pod2usage( 2 );
+    GetOptionsFromArray( \@opts, 'domain-name|d=s' => \$opt_domain_name, )
+      or pod2usage( 2 );
 
     my %params;
     $params{domain} = $opt_domain_name;
@@ -717,9 +709,6 @@ sub cmd_get_tld_url {
         params => \%params,
     );
 }
-
-
-
 
 sub show_commands {
     my %specials = (
@@ -742,7 +731,6 @@ sub show_commands {
     }
 }
 
-
 sub get_commands {
     no strict 'refs';
 
@@ -750,7 +738,6 @@ sub get_commands {
       map { $_ =~ s/^cmd_//r }
       grep { $_ =~ /^cmd_/ } grep { defined &{"main\::$_"} } keys %{"main\::"};
 }
-
 
 sub json_tern {
     my $value = shift;

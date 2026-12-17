@@ -362,7 +362,7 @@ Returns a hash reference containing the job status:
         "created_at" => timestamp,  # Present in all states
         "started_at" => timestamp,  # Present in running and terminal states
         "ended_at"   => timestamp,  # Present in terminal states only
-        "progress"   => int         # Present in running and terminal states
+        "progress"   => int         # Present in all states
     }
 
 Fields that do not apply to the current state are omitted.

@@ -127,7 +127,7 @@ sub cmd_profile_names {
     );
 }
 
-=head2 cmd_conf_max_anonymous_batch_size
+=head2 conf_max_anonymous_batch_size
 
  zmb [GLOBAL OPTIONS] conf_max_anonymous_batch_size
 

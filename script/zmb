@@ -25,8 +25,9 @@ B<zmb> provides a command-line interface to the Zonemaster RPC API daemon.
 
 The command-line syntax and its mapping to RPC requests are described here.
 For the semantics of RPC methods and their parameters, as well as return
-values and error conditions, see the
-L<RPCAPI Reference|https://doc.zonemaster.net/latest/using/backend/rpcapi-reference.html>.
+values and error conditions, see the RPCAPI Reference:
+
+L<https://doc.zonemaster.net/latest/using/backend/rpcapi-reference.html>
 
 =head1 GLOBAL OPTIONS
 

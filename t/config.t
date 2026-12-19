@@ -51,6 +51,9 @@ subtest 'Everything but NoWarnings' => sub {
             three = /path/to/three.profile
             four  = /path/to/four.profile
 
+            [RPCAPI]
+            max_anonymous_batch_size = 15
+
             [ZONEMASTER]
             max_zonemaster_execution_time            = 1200
             number_of_processes_for_frontend_testing = 30
@@ -98,7 +101,7 @@ subtest 'Everything but NoWarnings' => sub {
         is $config->ZONEMASTER_number_of_processes_for_batch_testing,    40,   'set: ZONEMASTER.number_of_processes_for_batch_testing';
         is $config->ZONEMASTER_lock_on_queue,                            1,    'set: ZONEMASTER.lock_on_queue';
         is $config->ZONEMASTER_age_reuse_previous_test,                  800,  'set: ZONEMASTER.age_reuse_previous_test';
-
+        is $config->RPCAPI_max_anonymous_batch_size,                     15,   'set: RPCAPI.max_anonymous_batch_size';	
         is $config->TLD_URL_SETTINGS_enable_tld_url,                     0, 'TLD_URL_SETTINGS_enable_tld_url';
         is $config->TLD_URL_SETTINGS_lookup_timeout,                     6, 'TLD_URL_SETTINGS_lookup_timeout';
         is $config->TLD_URL_SETTINGS_include_source,                     0, 'TLD_URL_SETTINGS_include_source';
@@ -129,30 +132,67 @@ subtest 'Everything but NoWarnings' => sub {
         is $config->ZONEMASTER_lock_on_queue,                            0,   'default: ZONEMASTER.lock_on_queue';
         is $config->ZONEMASTER_age_reuse_previous_test,                  600, 'default: ZONEMASTER.age_reuse_previous_test';
 
-        is $config->RPCAPI_enable_add_api_user,  0,   'default: RPCAPI.enable_add_api_user';
-        is $config->RPCAPI_enable_add_batch_job, 1,   'default: RPCAPI.enable_add_batch_job';
+        is $config->RPCAPI_enable_add_api_user,                          0,   'default: RPCAPI.enable_add_api_user';
+        is $config->RPCAPI_enable_add_batch_job,                         1,   'default: RPCAPI.enable_add_batch_job';
+        is $config->RPCAPI_enable_batch_create,                          1,   'default: RPCAPI.enable_batch_create';
+        is scalar @{ $config->RPCAPI_batch_api_key },                    0,   'default empty RPCAPI.batch_api_key array ' ;
+        is $config->RPCAPI_max_anonymous_batch_size,                     5,   'default: RPCAPI.max_anonymous_batch_size';
 
-        is $config->TLD_URL_SETTINGS_enable_tld_url,                     1, 'TLD_URL_SETTINGS_enable_tld_url';
-        is $config->TLD_URL_SETTINGS_lookup_timeout,                     3, 'TLD_URL_SETTINGS_lookup_timeout';
-        is $config->TLD_URL_SETTINGS_include_source,                     1, 'TLD_URL_SETTINGS_include_source';
-        eq_or_diff { $config->TLD_URL_OVERRIDE }, {    #
-	},
+        is $config->TLD_URL_SETTINGS_enable_tld_url,                     1,   'TLD_URL_SETTINGS_enable_tld_url';
+        is $config->TLD_URL_SETTINGS_lookup_timeout,                     3,   'TLD_URL_SETTINGS_lookup_timeout';
+        is $config->TLD_URL_SETTINGS_include_source,                     1,   'TLD_URL_SETTINGS_include_source';
+        eq_or_diff { $config->TLD_URL_OVERRIDE },                       { },  'default empty TLD_URL_OVERRIDE hash';
     };
 
-    SKIP: {
-        skip "no more deprecated values", 1;
-
-        subtest 'Deprecated values and fallbacks that are unconditional' => sub {
-            $log->clear();
-            my $text = q{
+    subtest 'Deprecated values' => sub {
+	my $basetext = q{
                 [DB]
                 engine = SQLite
+
                 [SQLITE]
                 database_file = /var/db/zonemaster.sqlite
-            };
-            my $config = Zonemaster::Backend::Config->parse( $text );
-        };
-    }
+               	};
+	{
+	    $log->clear();
+	    my $text = $basetext . q{
+	    
+		[RPCAPI]
+		enable_add_api_user = true
+	        };		
+	    my $config = Zonemaster::Backend::Config->parse( $text );
+	    $log->contains_ok( qr/deprecated/, 'warning: RPCAPI.enable_add_api_user is set to true' );
+	}
+	{
+	    $log->clear();
+	    my $text = $basetext . q{
+
+		[RPCAPI]
+		enable_add_api_user = false
+	        };		
+	    my $config = Zonemaster::Backend::Config->parse( $text );
+	    $log->contains_ok( qr/deprecated/, 'warning: RPCAPI.enable_add_api_user is explicitly set to false' );
+	}
+	{
+	    $log->clear();
+	    my $text = $basetext . q{
+
+		[RPCAPI]
+		enable_add_batch_job = true
+	        };		
+	    my $config = Zonemaster::Backend::Config->parse( $text );
+	    $log->contains_ok( qr/deprecated/, 'warning: RPCAPI.enable_add_batch_job is explicitly set to true' );
+	}
+	{
+	    $log->clear();
+	    my $text = $basetext . q{
+
+		[RPCAPI]
+		enable_add_batch_job = false
+	        };		
+	    my $config = Zonemaster::Backend::Config->parse( $text );
+	    $log->contains_ok( qr/deprecated/, 'warning: RPCAPI.enable_add_batch_job is set to false' );
+	}
+    };
 
     subtest 'Warnings' => sub {
         $log->clear();
@@ -286,7 +326,7 @@ subtest 'Everything but NoWarnings' => sub {
         };
         Zonemaster::Backend::Config->parse( $text );
     }
-    qr{MYSQL\.password.*\(╯°□°\)╯︵ ┻━┻}, 'die: Invalid MYSQL.password value';
+    qr/MYSQL\.password.*\(╯°□°\)╯︵ ┻━┻/, 'die: Invalid MYSQL.password value';
 
     throws_ok {
         my $text = q{
@@ -346,7 +386,7 @@ subtest 'Everything but NoWarnings' => sub {
         };
         Zonemaster::Backend::Config->parse( $text );
     }
-    qr{POSTGRESQL\.password.*\(╯°□°\)╯︵ ┻━┻}, 'die: Invalid POSTGRESQL.password value';
+    qr/POSTGRESQL\.password.*\(╯°□°\)╯︵ ┻━┻/, 'die: Invalid POSTGRESQL.password value';
 
     throws_ok {
         my $text = q{
@@ -1044,27 +1084,9 @@ subtest 'Everything but NoWarnings' => sub {
             my $config = Zonemaster::Backend::Config->parse( $text );
             is $config->RPCAPI_enable_add_api_user,  0, 'default: RPCAPI.enable_add_api_user';
             is $config->RPCAPI_enable_add_batch_job, 1, 'default: RPCAPI.enable_add_batch_job';
-            is $config->RPCAPI_enable_user_create,   0, 'default: RPCAPI.enable_user_create';
-            is $config->RPCAPI_enable_batch_create,  1, 'default: RPCAPI.enable_batch_create';
         };
 
-        subtest 'specifying stable and experimental parameters is forbidden' => sub {
-            throws_ok {
-                my $text = q{
-                    [DB]
-                    engine = SQLite
-
-                    [SQLITE]
-                    database_file = /var/db/zonemaster.sqlite
-
-                    [RPCAPI]
-                    enable_user_create = no
-                    enable_add_api_user = yes
-                };
-                Zonemaster::Backend::Config->parse( $text );
-            }
-            qr/Error:.+RPCAPI\.enable_add_api_user.+RPCAPI\.enable_user_create/, 'die: RPCAPI stable and experimental alias (add_api_user/user_create)';
-
+        subtest 'specifying stable and deprecated parameters is forbidden' => sub {
             throws_ok {
                 my $text = q{
                     [DB]
@@ -1079,7 +1101,7 @@ subtest 'Everything but NoWarnings' => sub {
                 };
                 Zonemaster::Backend::Config->parse( $text );
             }
-            qr/Error:.+RPCAPI\.enable_add_batch_job.+RPCAPI\.enable_batch_create/, 'die: RPCAPI stable and experimental alias (batch_job/batch_create)';
+            qr/Error:.+RPCAPI\.enable_add_batch_job.+RPCAPI\.enable_batch_create/, 'die: RPCAPI deprecated and stable (batch_job/batch_create)';
         };
 
         subtest 'setting alias' => sub {
@@ -1091,14 +1113,26 @@ subtest 'Everything but NoWarnings' => sub {
                 database_file = /var/db/zonemaster.sqlite
 
                 [RPCAPI]
-                enable_user_create = no
                 enable_batch_create = no
             };
             my $config = Zonemaster::Backend::Config->parse( $text );
-            is $config->RPCAPI_enable_user_create,   0, 'set: RPCAPI.enable_user_create';
             is $config->RPCAPI_enable_batch_create,  0, 'set: RPCAPI.enable_batch_create';
-            is $config->RPCAPI_enable_add_api_user,  0, 'aliased: RPCAPI.enable_add_api_user';
             is $config->RPCAPI_enable_add_batch_job, 0, 'aliased: RPCAPI.enable_add_batch_job';
+        };
+        subtest 'setting alias' => sub {
+            my $text = q{
+                [DB]
+                engine = SQLite
+
+                [SQLITE]
+                database_file = /var/db/zonemaster.sqlite
+
+                [RPCAPI]
+                enable_add_batch_job = no
+            };
+            my $config = Zonemaster::Backend::Config->parse( $text );
+            is $config->RPCAPI_enable_add_batch_job, 0, 'set: RPCAPI.enable_add_batch_job';
+            is $config->RPCAPI_enable_batch_create,  0, 'alias: RPCAPI.enable_batch_create';
         };
     };
 

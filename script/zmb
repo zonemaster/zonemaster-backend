@@ -274,12 +274,15 @@ sub cmd_start_domain_test {
     );
 }
 
-=head2 test_progress
+=head2 test_progress (deprecated)
 
  zmb [GLOBAL OPTIONS] test_progress [OPTIONS]
 
  Options:
    --test-id TEST_ID
+
+ Deprecated to be removed in Zonemaster release v2027.2. Use "job_status"
+ instead.
 
 =cut
 
@@ -332,6 +335,9 @@ sub cmd_get_test_params {
 
  Options:
    --job-id JOB_ID
+
+ JOB_ID is the ID returned by "start_domain_test", and is the
+ same ID as TEST_ID used in "test_progress" and in "get_test_results.
 
 =cut
 

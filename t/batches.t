@@ -96,6 +96,29 @@ sub check_tolerance {
     cmp_ok( $delta, '<=', $tolerance, $msg );
 }
 
+subtest 'RPCAPI conf_max_anonymous_batch_size' => sub {
+
+    subtest 'enable_batch_job is disabled' => sub {
+	my $config = $config;
+	$config .= "[RPCAPI]\nenable_batch_create = false\n";
+	$config = Zonemaster::Backend::Config->parse( $config );
+	my $rpcapi = init_backend( $config );
+	my $dbh    = $rpcapi->{db}->dbh;
+	my $res = $rpcapi->conf_max_anonymous_batch_size( {} );
+	is( $res->{value}, 0, 'anonymous batch size is nil' );
+    };
+
+    subtest 'enable_add_batch_job is disabled (deprecated)' => sub {
+	my $config = $config;
+	$config .= "[RPCAPI]\nenable_add_batch_job = false\n";
+	$config = Zonemaster::Backend::Config->parse( $config );
+	my $rpcapi = init_backend( $config );
+	my $dbh    = $rpcapi->{db}->dbh;
+	my $res = $rpcapi->conf_max_anonymous_batch_size( {} );
+	is( $res->{value}, 0, 'anonymous batch size is nil' );
+    };
+};
+
 subtest 'RPCAPI add_batch_job' => sub {
     my $config = Zonemaster::Backend::Config->parse( $config );
     my $rpcapi = init_backend( $config );

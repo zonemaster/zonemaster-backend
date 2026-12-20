@@ -58,6 +58,8 @@ sub create_schema {
 
     my $dbh = $self->dbh;
 
+    my ($indexes);
+
     ####################################################################
     # TEST RESULTS
     ####################################################################
@@ -89,7 +91,7 @@ sub create_schema {
     # the clause IF NOT EXISTS is not available for MySQL (used with FreeBSD)
 
     # retrieve all indexes by key name
-    my $indexes = $dbh->selectall_hashref( 'SHOW INDEXES FROM test_results', 'Key_name' );
+    $indexes = $dbh->selectall_hashref( 'SHOW INDEXES FROM test_results', 'Key_name' );
 
     if ( not exists($indexes->{test_results__hash_id}) ) {
         $dbh->do(
@@ -211,7 +213,7 @@ sub create_schema {
          data => $dbh->errstr()
         );
 
-    my $indexes = $dbh->selectall_hashref( 'SHOW INDEXES FROM batch_jobs', 'Key_name' );
+    $indexes = $dbh->selectall_hashref( 'SHOW INDEXES FROM batch_jobs', 'Key_name' );
 
     if ( not exists($indexes->{batch_jobs__hash_batch_id}) ) {
         $dbh->do(

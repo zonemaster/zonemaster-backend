@@ -185,10 +185,6 @@ sub create_schema {
         data => $dbh->errstr()
         );
 
-    $dbh->do(
-        'CREATE INDEX IF NOT EXISTS batch_jobs__hash_batch_id ON batch_jobs (hash_batch_id)'
-    );
-
     ####################################################################
     # USERS
     ####################################################################

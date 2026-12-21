@@ -213,14 +213,6 @@ sub create_schema {
          data => $dbh->errstr()
         );
 
-    $indexes = $dbh->selectall_hashref( 'SHOW INDEXES FROM batch_jobs', 'Key_name' );
-
-    if ( not exists($indexes->{batch_jobs__hash_batch_id}) ) {
-        $dbh->do(
-            'CREATE INDEX batch_jobs__hash_batch_id ON batch_jobs (hash_batch_id)'
-        );
-    }
-
     ####################################################################
     # USERS
     ####################################################################

@@ -43,6 +43,28 @@ The method is implemented in the database engine modules.
 
 =cut
 
+around [ 'add_batch_job', 'batch_create' ] => sub {
+    my ( $orig, $self, @args ) = @_;
+
+    my $result;
+    my $success = eval {
+        $result = $self->$orig( @args );
+        1;
+    };
+    if ( !$success ) {
+        my $error = $@;
+        eval {
+            my $dbh = $self->dbh;
+            if ( !$dbh->{AutoCommit} ) {
+                $dbh->rollback;
+                $dbh->{AutoCommit} = 1;
+            }
+        };
+        die $error;
+    }
+
+    return $result;
+};
 has 'data_source_name' => (
     is       => 'ro',
     isa      => 'Str',

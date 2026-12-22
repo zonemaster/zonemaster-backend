@@ -337,7 +337,7 @@ sub cmd_get_test_params {
    --job-id JOB_ID
 
  JOB_ID is the ID returned by "start_domain_test", and is the
- same ID as TEST_ID used in "test_progress" and in "get_test_results.
+ same ID as TEST_ID used in "test_progress" and in "get_test_results".
 
 =cut
 

@@ -306,7 +306,13 @@ sub add_batch_job {
         eval {$dbh->do( "DROP INDEX test_results__fingerprint ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__batch_id_progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__hash_id ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__fingerprint ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__batch_id_progress ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__domain_undelegated ON test_results" );};
+        
+        ( $batch_id, undef ) = $self->create_new_batch_job( $dbh, $params->{username} );
 
         my $sth = $dbh->prepare(
             q[
@@ -376,8 +382,6 @@ sub batch_create {
 
     $dbh->{AutoCommit} = 0;
 
-    my ($batch_id, $hash_batch_id) = $self->create_new_batch_job( $dbh );
-
     if ($drop_create_index) {
         eval {$dbh->do( "DROP INDEX test_results__hash_id ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__fingerprint ON test_results" );};
@@ -385,6 +389,8 @@ sub batch_create {
         eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__domain_undelegated ON test_results" );};
     }
+    
+        my ($batch_id, $hash_batch_id) = $self->create_new_batch_job( $dbh );
 
     my $sth = $dbh->prepare( '
             INSERT INTO test_results (

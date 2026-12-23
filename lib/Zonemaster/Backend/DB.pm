@@ -23,6 +23,7 @@ use Zonemaster::Engine::Logger::Entry;
 
 requires qw(
   add_batch_job
+  batch_create
   create_schema
   drop_tables
   from_config
@@ -32,6 +33,38 @@ requires qw(
   is_unknown_table
 );
 
+=head2 batch_create
+
+Creates a new batch Batch ID (and Hash Batch ID), creates a job (test)
+for each associated domain name (an entry in the test_results table).
+The Batch ID is inserted in the entry for the job.
+
+The method is implemented in the database engine modules.
+
+=cut
+
+around [ 'add_batch_job', 'batch_create' ] => sub {
+    my ( $orig, $self, @args ) = @_;
+
+    my $result;
+    my $success = eval {
+        $result = $self->$orig( @args );
+        1;
+    };
+    if ( !$success ) {
+        my $error = $@;
+        eval {
+            my $dbh = $self->dbh;
+            if ( !$dbh->{AutoCommit} ) {
+                $dbh->rollback;
+                $dbh->{AutoCommit} = 1;
+            }
+        };
+        die $error;
+    }
+
+    return $result;
+};
 has 'data_source_name' => (
     is       => 'ro',
     isa      => 'Str',
@@ -280,7 +313,7 @@ sub add_api_user {
 }
 
 sub create_new_test {
-    my ( $self, $domain, $test_params, $seconds_between_tests_with_same_params, $batch_id ) = @_;
+    my ( $self, $domain, $test_params, $seconds_between_tests_with_same_params ) = @_;
 
     my $dbh = $self->dbh;
 
@@ -310,7 +343,6 @@ sub create_new_test {
             q[
                 INSERT INTO test_results (
                     hash_id,
-                    batch_id,
                     created_at,
                     priority,
                     queue,
@@ -319,11 +351,10 @@ sub create_new_test {
                     params,
                     domain,
                     undelegated
-                ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?)
             ],
             undef,
             $hash_id,
-            $batch_id,
             $self->format_time( time() ),
             $priority,
             $queue_label,
@@ -338,8 +369,13 @@ sub create_new_test {
     return $hash_id;
 }
 
-# Search for recent test result with the test same parameters, where
-# "threshold" gives the oldest start time.
+=head2 recent_test_hash_id
+
+Search for recent test result with the test same parameters, where
+"threshold" gives the oldest start time.
+
+=cut
+
 sub recent_test_hash_id {
     my ( $self, $fingerprint, $threshold ) = @_;
 
@@ -574,6 +610,7 @@ sub set_test_completed {
     }
 }
 
+
 sub select_test_results {
     my ( $self, $test_id ) = @_;
 
@@ -716,30 +753,55 @@ sub get_test_history {
     return \@results;
 }
 
-sub create_new_batch_job {
-    my ( $self, $username ) = @_;
+=head2 create_new_batch_job
 
-    my $dbh = $self->dbh;
-    $dbh->do( q[ INSERT INTO batch_jobs (username, created_at) VALUES (?,?) ], undef, $username, $self->format_time( time() ), );
+Create a batch and returns Batch ID and Hash Batch ID
+
+=cut
+
+sub create_new_batch_job {
+    my ( $self, $dbh, $username ) = @_;
+
+    my $now = time();
+    my $new_hash_batch_id = 'B-' . substr(md5_hex($now.rand()), 0, 16);
+    $username = 'NONAME' unless $username;
+
+    $dbh->do( q[ INSERT INTO batch_jobs (hash_batch_id, username, created_at) VALUES (?,?,?) ],
+        undef,
+        $new_hash_batch_id,
+        $username,
+        $self->format_time( time() ),
+    );
+
     my $new_batch_id = $dbh->last_insert_id( undef, undef, "batch_jobs", undef );
 
-    return $new_batch_id;
+    return ($new_batch_id,$new_hash_batch_id);
 }
 
 sub user_authorized {
-    my ( $self, $user, $api_key ) = @_;
+    my ( $self, $dbh, $user, $api_key ) = @_;
 
-    my $dbh = $self->dbh;
     my ( $id ) = $dbh->selectrow_array( "SELECT id FROM users WHERE username = ? AND api_key = ?", undef, $user, $api_key );
 
     return $id;
 }
 
-sub batch_exists_in_db {
-    my ( $self, $batch_id ) = @_;
+=head2 get_batch_id_from_db
+
+Return Batch ID (integer) from "batch_job" table given Batch ID or Hash Batch.
+Support for Batch ID in the query is deprecated to be removed in v2027.1. It
+will continue to be returned.
+
+=cut
+
+sub get_batch_id_from_db {
+    my ( $self, $batchid ) = @_;
 
     my $dbh = $self->dbh;
-    my ( $id ) = $dbh->selectrow_array( q[ SELECT id FROM batch_jobs WHERE id = ? ], undef, $batch_id );
+
+    my $id_field = ( $batchid =~ /^B-/ ) ? 'hash_batch_id' : 'id';
+    my $query = qq[ SELECT id FROM batch_jobs WHERE $id_field = ? ];
+    my ( $id ) = $dbh->selectrow_array( $query, undef, $batchid );
 
     return $id;
 }
@@ -752,7 +814,8 @@ If $queue_label is defined it must be an integer.
 If defined, only tests in the associated queue are considered.
 Otherwise tests from all queues are considered.
 
-Returns the test id and the batch id of the claimed test.
+Returns the test id and the batch id of the claimed test. The Hash Batch ID
+is not returned even it exists. It is only membership of a batch that matters.
 If there are no waiting tests to claim, C<undef> is returned for both ids.
 
 Only tests in the "waiting" state are considered.
@@ -888,16 +951,22 @@ If one or more of parameters C<list_running_tests>, C<list_finished_tests> or
 C<list_waiting_tests> are included with true value, the C<hash_id> values for
 that category is also included.
 
+Handles both Batch ID and Hash Batch ID.
+
 =cut
 
 # Standard SQL, can be here
 sub batch_status {
     my ( $self, $test_params ) = @_;
 
-    my $batch_id = $test_params->{batch_id};
+    my $batchid = $test_params->{batch_id}; # Either Batch ID or Hash Batch ID.
 
-    die Zonemaster::Backend::Error::ResourceNotFound->new( message => "Unknown batch", data => { batch_id => $batch_id } )
-      unless defined $self->batch_exists_in_db( $batch_id );
+    my ($id) = $self->get_batch_id_from_db( $batchid );
+
+    die Zonemaster::Backend::Error::ResourceNotFound->new(
+        message => "Unknown batch",
+        data => { batch_id => $batchid } )
+        unless defined $id;
 
     my $dbh = $self->dbh;
 
@@ -912,7 +981,7 @@ sub batch_status {
         WHERE batch_id=?";
 
     my $sth1 = $dbh->prepare( $query );
-    $sth1->execute( $batch_id );
+    $sth1->execute( $id );
 
     while ( my $h = $sth1->fetchrow_hashref ) {
         if ( $h->{state} eq $JOB_WAITING ) {

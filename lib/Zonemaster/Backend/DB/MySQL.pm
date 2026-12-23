@@ -195,23 +195,24 @@ sub create_schema {
     ####################################################################
     # BATCH JOBS
     ####################################################################
-     $dbh->do(
+    $dbh->do(
         q{
           CREATE TABLE IF NOT EXISTS batch_jobs (
             id integer AUTO_INCREMENT PRIMARY KEY,
             hash_batch_id VARCHAR(18)
-                CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-                CHECK (hash_batch_id REGEXP '^B-[a-f0-9]{16}$'),
+                CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             username character varying(50) NOT NULL,
             created_at DATETIME NOT NULL,
 
-            UNIQUE (hash_batch_id)
+            UNIQUE (hash_batch_id),
+            CONSTRAINT batch_jobs_hash_batch_id_check
+                CHECK (hash_batch_id REGEXP '^B-[a-f0-9]{16}$')
           ) ENGINE=InnoDB;
-          }
-        ) or die Zonemaster::Backend::Error::Internal->new(
-         reason => "MySQL error, could not create 'batch_jobs' table",
-         data => $dbh->errstr()
-        );
+        }
+    ) or die Zonemaster::Backend::Error::Internal->new(
+        reason => "MySQL error, could not create 'batch_jobs' table",
+        data => $dbh->errstr()
+    );
 
     ####################################################################
     # USERS
@@ -311,7 +312,7 @@ sub add_batch_job {
         eval {$dbh->do( "DROP INDEX test_results__batch_id_progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__domain_undelegated ON test_results" );};
-        
+
         ( $batch_id, undef ) = $self->create_new_batch_job( $dbh, $params->{username} );
 
         my $sth = $dbh->prepare(
@@ -389,7 +390,7 @@ sub batch_create {
         eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__domain_undelegated ON test_results" );};
     }
-    
+
         my ($batch_id, $hash_batch_id) = $self->create_new_batch_job( $dbh );
 
     my $sth = $dbh->prepare( '

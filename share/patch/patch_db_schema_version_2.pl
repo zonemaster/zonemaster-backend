@@ -54,14 +54,10 @@ my $success = eval {
                 ALTER TABLE batch_jobs
                 ADD COLUMN hash_batch_id VARCHAR(18)
                     CHARACTER SET ascii COLLATE ascii_bin
-                    CHECK (hash_batch_id REGEXP '^B-[a-f0-9]{16}$')
-                AFTER id
+                AFTER id,
+                ADD UNIQUE (hash_batch_id)
             }
         );
-        $dbh->do(
-            'ALTER TABLE batch_jobs ADD UNIQUE (hash_batch_id)'
-        );
-        
     }
     elsif ( $engine eq 'PostgreSQL' ) {
         # For pull request #1270
@@ -91,7 +87,7 @@ my $success = eval {
         # (On SQLite < 3.37 the CHECK is not validated against pre-existing rows,
         # which is harmless here: the DEFAULT fills them with 'waiting' (#1270)
         # or additional step fills them with a Hash Batch ID (#1263).)
-        
+
         # For pull request #1270
         $dbh->do(
             'ALTER TABLE test_results ADD COLUMN state VARCHAR(20) NOT NULL DEFAULT \'waiting\' CHECK (state IN (\'waiting\', \'running\', \'completed\', \'cancelled\', \'crashed\'))'
@@ -110,13 +106,13 @@ my $success = eval {
         );
         $dbh->do(
             'CREATE UNIQUE INDEX batch_jobs__hash_batch_id ON batch_jobs (hash_batch_id)'
-        );        
+        );
     }
     else {
         die "Unsupported database engine: $engine";
     }
     # For pull request #1270
-    
+
     # Back-fill state for existing rows based on progress.
     $dbh->do( "UPDATE test_results SET state = 'completed' WHERE progress = 100" );
     $dbh->do( "UPDATE test_results SET state = 'running' WHERE progress > 0 AND progress < 100" );
@@ -143,13 +139,15 @@ my $success = eval {
         $batches{$id} = $hash_batch_id;
     }
 
-    # Make hash_batch_id NOT NULL after populating all rows
+    # Make hash_batch_id NOT NULL and enforce its format after populating all rows
     if ( $engine eq 'MySQL' ) {
         $dbh->do(
             q{
                 ALTER TABLE batch_jobs
                 MODIFY COLUMN hash_batch_id VARCHAR(18)
-                    CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+                    CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                ADD CONSTRAINT batch_jobs_hash_batch_id_check
+                    CHECK (hash_batch_id REGEXP '^B-[a-f0-9]{16}$')
             }
         );
     }
@@ -195,9 +193,9 @@ my $success = eval {
         );
     }
 
-    
+
     # For both pull requests
-    
+
     # Update schema version.
     $dbh->do(
         'UPDATE schema_version SET version = ? WHERE version = ?',
@@ -205,7 +203,7 @@ my $success = eval {
         $TARGET_SCHEMA_VERSION,
         $EXPECTED_SCHEMA_VERSION
         );
-    
+
     $dbh->commit;
     1;
 };
@@ -215,12 +213,26 @@ if ( !$success ) {
     eval { $dbh->rollback };
     my $msg = "Migration failed: $error\n";
     if ( $engine eq 'MySQL' ) {
-        $msg .= "Note: Neither MySQL nor MariaDB support transactional DDL, so the database may be "    #
-          . "left partially migrated (the changes above were not rolled back). Before re-running "      #
-          . "this script, manually undo any changes that were already applied, i.e.: "                  #
-          . "ALTER TABLE test_results DROP CONSTRAINT test_results_state_check; "                       #
-          . "ALTER TABLE test_results DROP COLUMN state;\n"                                             #
-          . "ALTER TABLE batch_jobs DROP COLUMN hash_batch_id;\n";                                      #
+        $msg .= <<"EOT";
+Note: Neither MySQL nor MariaDB support transactional DDL, so the database may be
+left partially migrated (the changes above were not rolled back). Before re-running
+this script, manually undo any changes that were already applied, i.e.:
+
+For MySQL:
+ALTER TABLE test_results DROP CHECK test_results_state_check;
+ALTER TABLE batch_jobs DROP CHECK batch_jobs_hash_batch_id_check;
+
+For MariaDB:
+ALTER TABLE test_results DROP CONSTRAINT test_results_state_check;
+ALTER TABLE batch_jobs DROP CONSTRAINT batch_jobs_hash_batch_id_check;
+
+For both MySQL and MariaDB:
+DROP INDEX test_results__batch_id_state ON test_results;
+DROP INDEX test_results__state ON test_results;
+ALTER TABLE test_results DROP COLUMN state;
+ALTER TABLE batch_jobs DROP COLUMN hash_batch_id;
+
+EOT
     }
     die $msg;
 }

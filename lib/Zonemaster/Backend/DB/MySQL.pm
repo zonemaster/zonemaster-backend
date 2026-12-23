@@ -58,6 +58,8 @@ sub create_schema {
 
     my $dbh = $self->dbh;
 
+    my ($indexes);
+
     ####################################################################
     # TEST RESULTS
     ####################################################################
@@ -89,7 +91,7 @@ sub create_schema {
     # the clause IF NOT EXISTS is not available for MySQL (used with FreeBSD)
 
     # retrieve all indexes by key name
-    my $indexes = $dbh->selectall_hashref( 'SHOW INDEXES FROM test_results', 'Key_name' );
+    $indexes = $dbh->selectall_hashref( 'SHOW INDEXES FROM test_results', 'Key_name' );
 
     if ( not exists($indexes->{test_results__hash_id}) ) {
         $dbh->do(
@@ -194,14 +196,23 @@ sub create_schema {
     # BATCH JOBS
     ####################################################################
     $dbh->do(
-        'CREATE TABLE IF NOT EXISTS batch_jobs (
+        q{
+          CREATE TABLE IF NOT EXISTS batch_jobs (
             id integer AUTO_INCREMENT PRIMARY KEY,
+            hash_batch_id VARCHAR(18)
+                CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             username character varying(50) NOT NULL,
-            created_at DATETIME NOT NULL
-        ) ENGINE=InnoDB;
-        '
-    ) or die Zonemaster::Backend::Error::Internal->new( reason => "MySQL error, could not create 'batch_jobs' table", data => $dbh->errstr() );
+            created_at DATETIME NOT NULL,
 
+            UNIQUE (hash_batch_id),
+            CONSTRAINT batch_jobs_hash_batch_id_check
+                CHECK (hash_batch_id REGEXP '^B-[a-f0-9]{16}$')
+          ) ENGINE=InnoDB;
+        }
+    ) or die Zonemaster::Backend::Error::Internal->new(
+        reason => "MySQL error, could not create 'batch_jobs' table",
+        data => $dbh->errstr()
+    );
 
     ####################################################################
     # USERS
@@ -278,23 +289,31 @@ sub drop_tables {
 
 sub add_batch_job {
     my ( $self, $params ) = @_;
-    my $batch_id;
+    my ( $batch_id );
 
     my $dbh = $self->dbh;
 
-    if ( $self->user_authorized( $params->{username}, $params->{api_key} ) ) {
-        $batch_id = $self->create_new_batch_job( $params->{username} );
+    if ( $self->user_authorized( $dbh, $params->{username}, $params->{api_key} ) ) {
 
         my $test_params = $params->{test_params};
         my $priority    = $test_params->{priority};
         my $queue_label = $test_params->{queue};
 
         $dbh->{AutoCommit} = 0;
+
+        ( $batch_id, undef ) = $self->create_new_batch_job( $dbh, $params->{username} );
+
+        eval {$dbh->do( "DROP INDEX test_results__hash_id ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__fingerprint ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__batch_id_progress ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__hash_id ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__fingerprint ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__batch_id_progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
         eval {$dbh->do( "DROP INDEX test_results__domain_undelegated ON test_results" );};
+
+        ( $batch_id, undef ) = $self->create_new_batch_job( $dbh, $params->{username} );
 
         my $sth = $dbh->prepare(
             q[
@@ -341,11 +360,88 @@ sub add_batch_job {
         $dbh->{AutoCommit} = 1;
     }
     else {
-        die Zonemaster::Backend::Error::PermissionDenied->new( message => 'User not authorized to use batch mode', data => { username => $params->{username}} );
+        die Zonemaster::Backend::Error::PermissionDenied->new(
+            message => 'User not authorized to use batch mode',
+            data => { username => $params->{username}}
+            );
     }
 
     return $batch_id;
 }
+
+
+sub batch_create {
+    my ( $self, $params, $drop_create_index ) = @_;
+
+    # If we come here the provided Batch API key is valid or the batch size is small enough
+    # for anonymous mode.
+
+    my $dbh = $self->dbh;
+    my $test_params = $params->{test_params};
+    my $priority    = $test_params->{priority};
+    my $queue_label = $test_params->{queue};
+
+    $dbh->{AutoCommit} = 0;
+
+    if ($drop_create_index) {
+        eval {$dbh->do( "DROP INDEX test_results__hash_id ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__fingerprint ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__batch_id_progress ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__progress ON test_results" );};
+        eval {$dbh->do( "DROP INDEX test_results__domain_undelegated ON test_results" );};
+    }
+
+        my ($batch_id, $hash_batch_id) = $self->create_new_batch_job( $dbh );
+
+    my $sth = $dbh->prepare( '
+            INSERT INTO test_results (
+                hash_id,
+                domain,
+                batch_id,
+                created_at,
+                priority,
+                queue,
+                fingerprint,
+                params,
+                undelegated
+            ) VALUES (?,?,?,?,?,?,?,?,?)'
+        );
+    foreach my $domain ( @{$params->{domains}} ) {
+        $test_params->{domain} = _normalize_domain( $domain );
+
+        my $fingerprint = $self->generate_fingerprint( $test_params );
+        my $encoded_params = $self->encode_params( $test_params );
+        my $undelegated = $self->undelegated( $test_params );
+
+        my $hash_id = substr(md5_hex(time().rand()), 0, 16);
+        $sth->execute(
+                $hash_id,
+                $test_params->{domain},
+                $batch_id,
+                $self->format_time( time() ),
+                $priority,
+                $queue_label,
+                $fingerprint,
+                $encoded_params,
+                $undelegated,
+            );
+    }
+
+    if ($drop_create_index) {
+        $dbh->do( "CREATE INDEX test_results__hash_id ON test_results (hash_id, created_at)" );
+        $dbh->do( "CREATE INDEX test_results__fingerprint ON test_results (fingerprint)" );
+        $dbh->do( "CREATE INDEX test_results__batch_id_progress ON test_results (batch_id, progress)" );
+        $dbh->do( "CREATE INDEX test_results__progress ON test_results (progress)" );
+        $dbh->do( "CREATE INDEX test_results__domain_undelegated ON test_results (domain, undelegated)" );
+    }
+
+    $dbh->commit();
+    $dbh->{AutoCommit} = 1;
+
+    return $hash_batch_id;
+}
+
+
 
 sub get_relative_start_time {
     my ( $self, $hash_id ) = @_;

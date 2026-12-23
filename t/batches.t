@@ -96,6 +96,29 @@ sub check_tolerance {
     cmp_ok( $delta, '<=', $tolerance, $msg );
 }
 
+subtest 'RPCAPI conf_max_anonymous_batch_size' => sub {
+
+    subtest 'enable_batch_job is disabled' => sub {
+	my $config = $config;
+	$config .= "[RPCAPI]\nenable_batch_create = false\n";
+	$config = Zonemaster::Backend::Config->parse( $config );
+	my $rpcapi = init_backend( $config );
+	my $dbh    = $rpcapi->{db}->dbh;
+	my $res = $rpcapi->conf_max_anonymous_batch_size( {} );
+	is( $res->{value}, 0, 'anonymous batch size is nil' );
+    };
+
+    subtest 'enable_add_batch_job is disabled (deprecated)' => sub {
+	my $config = $config;
+	$config .= "[RPCAPI]\nenable_add_batch_job = false\n";
+	$config = Zonemaster::Backend::Config->parse( $config );
+	my $rpcapi = init_backend( $config );
+	my $dbh    = $rpcapi->{db}->dbh;
+	my $res = $rpcapi->conf_max_anonymous_batch_size( {} );
+	is( $res->{value}, 0, 'anonymous batch size is nil' );
+    };
+};
+
 subtest 'RPCAPI add_batch_job' => sub {
     my $config = Zonemaster::Backend::Config->parse( $config );
     my $rpcapi = init_backend( $config );
@@ -117,8 +140,9 @@ subtest 'RPCAPI add_batch_job' => sub {
         my ( $count ) = $dbh->selectrow_array( q[ SELECT count(*) FROM batch_jobs ] );
         is( $count, 1, 'one row in table' );
 
-        my ( $id, $username, $created_at ) = $dbh->selectrow_array( q[ SELECT * FROM batch_jobs ] );
-        is( $id,       1,                 'first batch id is 1' );
+        my ( $id, $hash_batch_id, $username, $created_at ) = $dbh->selectrow_array( q[ SELECT * FROM batch_jobs ]);
+        is( $id, 1, 'first batch id is 1' );
+        like($hash_batch_id, qr/^B-[a-f0-9]{16}$/, 'correct Hash Batch ID');
         is( $username, $user->{username}, 'correct batch user' );
         ok( $created_at, 'defined creation time' );
         check_tolerance( $created_at, 'creation time in tolerance zone' );
@@ -202,6 +226,67 @@ subtest 'RPCAPI batch_status' => sub {
         is( $res->{error},            'Zonemaster::Backend::Error::ResourceNotFound', 'correct error type' );
         is( $res->{message},          'Unknown batch',                                'correct error message' );
         is( $res->{data}->{batch_id}, $unknown_batch,                                 'correct data type returned' );
+    };
+};
+
+subtest 'RPCAPI batch_create' => sub {
+    my $api_key = 'abcdefghij';
+    my $config  = Zonemaster::Backend::Config->parse( $config . "[RPCAPI]\nbatch_api_key = $api_key\nmax_anonymous_batch_size = 2\n" );
+    my $rpcapi  = init_backend( $config );
+    my $dbh     = $rpcapi->{db}->dbh;
+
+    my $hash_batch_id_re = qr/^B-[a-f0-9]{16}$/;
+    my @small            = ( 'a.example', 'b.example' );
+    my @large            = ( 'a.example', 'b.example', 'c.example' );
+
+    my $count_batches = sub {
+        return scalar $dbh->selectrow_array( q[ SELECT count(*) FROM batch_jobs ] );
+    };
+
+    subtest 'anonymous batch' => sub {
+        my $hash_batch_id = $rpcapi->batch_create( { domains => [@small] } );
+        like( $hash_batch_id, $hash_batch_id_re, 'Hash Batch ID returned' );
+
+        my $res = $rpcapi->batch_status( { batch_id => $hash_batch_id, list_waiting_tests => 1 } );
+        is( $res->{waiting_count},             2, 'both tests are waiting' );
+        is( scalar @{ $res->{waiting_tests} }, 2, 'both tests are listed' );
+    };
+
+    subtest 'batch with API key' => sub {
+        my $hash_batch_id = $rpcapi->batch_create( { domains => [@large], batch_api_key => $api_key, test_params => {%$params} } );
+        like( $hash_batch_id, $hash_batch_id_re, 'Hash Batch ID returned' );
+        is( $rpcapi->batch_status( { batch_id => $hash_batch_id } )->{waiting_count}, 3, 'all tests are waiting' );
+    };
+
+    subtest 'refused batches' => sub {
+        my $before = $count_batches->();
+        my @cases  = (
+            [ { domains => [@large] },                                              '/domains',       'too many domains without API key' ],
+            [ { domains => [@small], test_params => {%$params} },                   '/test_params',   'test_params without API key' ],
+            [ { domains => [@small], batch_api_key => 'wrongkey123' },              '/batch_api_key', 'wrong API key' ],
+        );
+        for my $case ( @cases ) {
+            my ( $request, $path, $name ) = @$case;
+            dies_ok { $rpcapi->batch_create( $request ) } "$name is refused";
+            is( $@->{error},      'Zonemaster::Backend::Error::PermissionDenied', 'correct error type' );
+            is( $@->{data}{path}, $path,                                          'correct path' );
+        }
+        is( $count_batches->(), $before, 'no batch was created' );
+    };
+
+    subtest 'failed batch is rolled back' => sub {
+        my $before = $count_batches->();
+        {
+            no strict 'refs';
+            no warnings 'redefine';
+            local *{ ref( $rpcapi->{db} ) . '::encode_params' } = sub { die "injected failure\n" };
+            dies_ok { $rpcapi->batch_create( { domains => [@small] } ) } 'batch_create without API key dies';
+            dies_ok { $rpcapi->batch_create( { domains => [@small], batch_api_key => $api_key } ) } 'batch_create with API key dies';
+            dies_ok { $rpcapi->add_batch_job( { %$user, domains => [@small], test_params => {%$params} } ) } 'add_batch_job dies';
+        }
+        ok( $dbh->{AutoCommit}, 'no transaction is left open' );
+        is( $count_batches->(), $before, 'no batch was created' );
+        like( $rpcapi->batch_create( { domains => [@small] } ), $hash_batch_id_re, 'the next batch is created' );
     };
 };
 

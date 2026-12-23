@@ -180,23 +180,37 @@ subtest 'Everything but NoWarnings' => sub {
     };
 
     subtest 'untaint_non_negative_int' => sub {
-        is scalar untaint_non_negative_int( '1' ),      '1',     'accept: 1';
-        is scalar untaint_non_negative_int( '0' ),      '0',     'accept: 0';
-        is scalar untaint_non_negative_int( '99999' ),  '99999', 'accept: 99999';
-        is scalar untaint_non_negative_int( '100000' ), undef,   'reject: 100000';
-        is scalar untaint_non_negative_int( '0.5' ),    undef,   'reject: 0.5';
-        is scalar untaint_non_negative_int( '-1' ),     undef,   'reject: -1';
+        is scalar untaint_non_negative_int( '1' ),         '1',           'accept: 1';
+        is scalar untaint_non_negative_int( '0' ),         '0',           'accept: 0';
+        is scalar untaint_non_negative_int( '99999' ),     '99999',       'accept: 99999';
+        is scalar untaint_non_negative_int( '100000' ),    '100000',      'accept: 100000';
+        is scalar untaint_non_negative_int( '100000000' ), '100000000',   'accept: 100000000';
+        is scalar untaint_non_negative_int( '0.5' ),       undef,         'reject: 0.5';
+        is scalar untaint_non_negative_int( '-1' ),        undef,         'reject: -1';
+        is scalar untaint_non_negative_int( 'A0' ),        undef,         'reject: A0';
         ok !tainted( untaint_non_negative_int( taint( '1' ) ) ), 'launder taint';
     };
 
-    subtest 'untaint_strictly_positive_int' => sub {
-        is scalar untaint_strictly_positive_int( '1' ),      '1',     'accept: 1';
-        is scalar untaint_strictly_positive_int( '99999' ),  '99999', 'accept: 99999';
-        is scalar untaint_strictly_positive_int( '100000' ), undef,   'reject: 100000';
-        is scalar untaint_strictly_positive_int( '0' ),      undef,   'reject: 0';
-        is scalar untaint_strictly_positive_int( '0.5' ),    undef,   'reject: 0.5';
-        is scalar untaint_strictly_positive_int( '-1' ),     undef,   'reject: -1';
-        ok !tainted( untaint_strictly_positive_int( taint( '1' ) ) ), 'launder taint';
+    subtest 'untaint_non_negative_int_m5d' => sub {
+        is scalar untaint_non_negative_int_m5d( '1' ),      '1',     'accept: 1';
+        is scalar untaint_non_negative_int_m5d( '0' ),      '0',     'accept: 0';
+        is scalar untaint_non_negative_int_m5d( '99999' ),  '99999', 'accept: 99999';
+        is scalar untaint_non_negative_int_m5d( '100000' ), undef,   'reject: 100000';
+        is scalar untaint_non_negative_int_m5d( '0.5' ),    undef,   'reject: 0.5';
+        is scalar untaint_non_negative_int_m5d( '-1' ),     undef,   'reject: -1';
+        is scalar untaint_non_negative_int_m5d( 'A0' ),     undef,   'reject: A0';
+        ok !tainted( untaint_non_negative_int_m5d( taint( '1' ) ) ), 'launder taint';
+    };
+
+    subtest 'untaint_strictly_positive_int_m5d' => sub {
+        is scalar untaint_strictly_positive_int_m5d( '1' ),      '1',     'accept: 1';
+        is scalar untaint_strictly_positive_int_m5d( '99999' ),  '99999', 'accept: 99999';
+        is scalar untaint_strictly_positive_int_m5d( '100000' ), undef,   'reject: 100000';
+        is scalar untaint_strictly_positive_int_m5d( '0' ),      undef,   'reject: 0';
+        is scalar untaint_strictly_positive_int_m5d( '0.5' ),    undef,   'reject: 0.5';
+        is scalar untaint_strictly_positive_int_m5d( '-1' ),     undef,   'reject: -1';
+        is scalar untaint_strictly_positive_int_m5d( 'A0' ),     undef,   'reject: A0';
+        ok !tainted( untaint_strictly_positive_int_m5d( taint( '1' ) ) ), 'launder taint';
     };
 
     subtest 'untaint_strictly_positive_millis' => sub {
